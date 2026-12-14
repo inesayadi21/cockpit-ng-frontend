@@ -1,0 +1,39 @@
+:host { display: block; flex-shrink: 0; width: 254px; height: 100%; }
+.sidebar {
+  display: flex; flex-direction: column; height: 100%;
+  background: #fff; border-right: 1px solid #e3e6ea;
+}
+
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  height: 60px; padding: 0 16px; border-bottom: 1px solid #e3e6ea;
+}
+.brand-icon {
+  display: flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 6px; background: #2563eb; color: #fff;
+}
+.brand-title { font-size: 15px; font-weight: 600; line-height: 1.2; }
+.brand-subtitle { font-size: 12px; color: #8a9099; }
+
+.nav { display: flex; flex-direction: column; gap: 2px; padding: 8px; flex: 1; }
+.nav-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 12px; border-radius: 6px;
+  font-size: 14px; color: #4a5058; text-decoration: none; cursor: pointer;
+}
+.nav-item:hover { background: #f6f7f9; }
+.nav-item.active { background: #eff4ff; color: #2563eb; font-weight: 500; }
+
+.user-account {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 16px; border-top: 1px solid #e3e6ea;
+}
+.user-avatar {
+  display: flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: 50%;
+  background: #eff4ff; color: #2563eb; font-size: 12px; font-weight: 600;
+}
+.user-info { flex: 1; line-height: 1.25; }
+.user-name { font-size: 14px; font-weight: 500; }
+.user-role { font-size: 12px; color: #8a9099; }
+.chevron { color: #8a9099; }

@@ -1,11 +1,67 @@
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, provideBrowserGlobalErrorListeners, importProvidersFrom } from '@angular/core';
 import { provideRouter } from '@angular/router';
-
 import { routes } from './app.routes';
+import {
+  LucideAngularModule,
+  Gauge,
+  BarChart3,
+  Layers,
+  LineChart,
+  PieChart,
+  Circle,
+  Flame,
+  Target,
+  Table,
+  FileText,
+  ArrowLeft,
+  Settings,
+  Eye,
+  Save,
+  CloudUpload,
+  GripVertical,
+  Download,
+  Maximize2,
+  TrendingUp,
+  Trash2,
+  Filter,
+  RotateCcw,
+  RefreshCw, // 👈 ajoute
+  Monitor,   // 👈 ajoute
+  X,         // 👈 ajoute
+} from 'lucide-angular';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes)
-  ]
+    provideRouter(routes),
+    importProvidersFrom(
+      LucideAngularModule.pick({
+        Gauge,
+        BarChart3,
+        Layers,
+        LineChart,
+        PieChart,
+        Circle,
+        Flame,
+        Target,
+        Table,
+        FileText,
+        ArrowLeft,
+        Settings,
+        Eye,
+        Save,
+        CloudUpload,
+        GripVertical,
+        Download,
+        Maximize2,
+        TrendingUp,
+        Trash2,
+        Filter,
+        RotateCcw,
+         RefreshCw, // 👈 ajoute
+        Monitor,   // 👈 ajoute
+        X,         // 👈 ajoute
+      })
+    ),
+  ],
 };

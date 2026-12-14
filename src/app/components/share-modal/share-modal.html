@@ -1,0 +1,44 @@
+<div class="modal-overlay" *ngIf="open" (click)="onCancel()">
+  <div class="modal" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h2>Partager — {{ dashboardName }}</h2>
+      <button class="close-btn" (click)="onCancel()">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <p class="section-label">NIVEAU DE PARTAGE</p>
+
+      <div
+        class="level-option"
+        *ngFor="let l of levels"
+        [class.selected]="level === l.id"
+        (click)="level = l.id">
+        <span class="level-icon">{{ l.icon }}</span>
+        <div class="level-text">
+          <div class="level-title">{{ l.label }}</div>
+          <div class="level-desc">{{ l.desc }}</div>
+        </div>
+        <span class="radio-dot" [class.checked]="level === l.id"></span>
+      </div>
+
+      <ng-container *ngIf="level !== 'private'">
+        <p class="section-label">PERSONNES AYANT ACCÈS</p>
+        <div class="person-row" *ngFor="let p of people">
+          <span class="avatar">{{ p.initials }}</span>
+          <span class="person-name">{{ p.name }}</span>
+          <select [(ngModel)]="p.role">
+            <option value="Edition">Édition</option>
+            <option value="Lecture">Lecture</option>
+          </select>
+          <button class="remove-btn" (click)="removePerson(p)">✕</button>
+        </div>
+        <p class="hint">Les bénéficiaires reçoivent une notification avec un lien direct vers le tableau de bord.</p>
+      </ng-container>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="onCancel()">Annuler</button>
+      <button class="btn-primary" (click)="onSave()">Enregistrer le partage</button>
+    </div>
+  </div>
+</div>

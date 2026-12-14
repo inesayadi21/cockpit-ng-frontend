@@ -1,0 +1,230 @@
+<div class="editor-page">
+  <div class="editor-topbar">
+    <button class="back-btn" (click)="goBack()">
+      <lucide-icon name="arrow-left" [size]="16"></lucide-icon>
+      Retour
+    </button>
+
+    <span class="bar-divider"></span>
+
+    <span class="dashboard-title">{{ dashboardName }}</span>
+    <span class="badge">{{ status }}</span>
+
+    <div class="topbar-actions">
+      <button class="btn-icon">
+        <lucide-icon name="settings" [size]="15"></lucide-icon>
+        Paramètres
+      </button>
+      <button class="btn-icon">
+        <lucide-icon name="eye" [size]="15"></lucide-icon>
+        Aperçu
+      </button>
+      <button class="btn-secondary" (click)="onSave()">
+        <lucide-icon name="save" [size]="15"></lucide-icon>
+        Enregistrer
+      </button>
+      <button class="btn-primary" (click)="onPublish()">
+        <lucide-icon name="cloud-upload" [size]="15"></lucide-icon>
+        Publier
+      </button>
+    </div>
+  </div>
+
+  <div class="editor-body">
+    <div class="widget-catalog">
+      <h3>CATALOGUE DE WIDGETS</h3>
+      <input
+        type="text"
+        placeholder="Rechercher..."
+        [(ngModel)]="searchQuery"
+        class="widget-search" />
+
+      <div
+        class="widget-item"
+        *ngFor="let w of filteredWidgetTypes"
+        (click)="addWidgetFromCatalog(w)">
+        <span class="widget-icon-wrap">
+          <lucide-icon [name]="w.icon" [size]="18" color="#2563eb"></lucide-icon>
+        </span>
+        <div>
+          <div class="widget-name">{{ w.name }}</div>
+          <div class="widget-desc">{{ w.desc }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="canvas-area">
+      <div class="canvas-header">
+        <strong>Canvas de composition</strong>
+        <p>Glissez la poignée d'un widget, puis utilisez ses bords ou son coin pour le redimensionner.</p>
+        <span class="canvas-info">12 colonnes · {{ canvasWidgets.length }} widget{{ canvasWidgets.length > 1 ? 's' : '' }}</span>
+      </div>
+
+      <div class="canvas-grid" #canvasGrid>
+        <div
+          class="canvas-widget"
+          *ngFor="let w of canvasWidgets"
+          [class.selected]="selectedWidget === w"
+          [style.grid-column]="w.col + ' / span ' + w.width"
+          [style.grid-row]="w.row + ' / span ' + w.height"
+          (click)="selectWidget(w)">
+
+          <div class="widget-card-header">
+            <span class="drag-handle" (mousedown)="startDrag($event, w)">
+              <lucide-icon name="grip-vertical" [size]="14" color="#9ca3af"></lucide-icon>
+            </span>
+            <span class="widget-card-title">{{ w.title }}</span>
+            <div class="widget-card-header-actions">
+              <lucide-icon name="table" [size]="13" color="#9ca3af"></lucide-icon>
+              <lucide-icon name="download" [size]="13" color="#9ca3af"></lucide-icon>
+              <lucide-icon name="maximize-2" [size]="13" color="#9ca3af"></lucide-icon>
+            </div>
+          </div>
+
+          <!-- KPI -->
+          <div class="widget-card-body" *ngIf="w.kind === 'kpi' && hasDataSource(w)">
+            <div class="kpi-value">{{ w.value }}</div>
+            <div class="kpi-trend" *ngIf="w.trend !== null" [class.positive]="w.trend >= 0">
+              <lucide-icon name="trending-up" [size]="12"></lucide-icon>
+              {{ w.trend }}% <span class="trend-label">{{ w.trendLabel }}</span>
+            </div>
+          </div>
+
+          <!-- Donut -->
+          <div class="widget-card-body donut-body" *ngIf="w.kind === 'donut' && hasDataSource(w) && w.data.length">
+            <div class="donut-chart" [style.background]="getDonutGradient(w)">
+              <div class="donut-hole"></div>
+            </div>
+            <div class="donut-legend">
+              <div class="legend-row" *ngFor="let d of w.data">
+                <span class="legend-dot" [style.background]="d.color"></span>
+                <span class="legend-label">{{ d.label }}</span>
+                <span class="legend-value">{{ d.value }} %</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bar -->
+          <div class="widget-card-body bar-body" *ngIf="w.kind === 'bar' && hasDataSource(w) && w.data.length">
+            <div class="bar-chart">
+              <div class="bar-col" *ngFor="let d of w.data">
+                <div class="bar-fill" [style.height.%]="(d.value / w.maxValue) * 100"></div>
+                <span class="bar-label">{{ d.label }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Table -->
+          <div class="widget-card-body table-body" *ngIf="w.kind === 'table' && hasDataSource(w) && w.rows.length">
+            <table class="data-table">
+              <thead>
+                <tr><th *ngFor="let col of w.columns">{{ col }}</th></tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let row of w.rows">
+                  <td *ngFor="let cell of row">{{ cell }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="record-count">{{ w.recordCount }} enregistrements</p>
+          </div>
+
+          <!-- Vide / pas de données -->
+          <div
+            class="widget-card-body empty-body"
+            *ngIf="!hasDataSource(w) || (w.kind === 'donut' && !w.data.length) || (w.kind === 'bar' && !w.data.length) || (w.kind === 'table' && !w.rows.length) || w.kind === 'empty'">
+            <span class="empty-text">Aucune source de données associée</span>
+          </div>
+
+          <div class="widget-card-footer">
+            <span>{{ w.dataSource }}</span>
+          </div>
+
+          <span class="resize-handle" (mousedown)="startResize($event, w)"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="config-panel" *ngIf="selectedWidget">
+      <div class="config-header">
+        <div>
+          <div class="config-title">{{ selectedWidget.title }}</div>
+          <div class="config-subtitle">Configuration du widget</div>
+        </div>
+        <button class="delete-btn" (click)="deleteWidget(selectedWidget)">
+          <lucide-icon name="trash-2" [size]="16"></lucide-icon>
+        </button>
+      </div>
+
+      <div class="config-section">
+        <div class="section-row">
+          <span class="section-label-inline">DISPOSITION</span>
+          <span class="grid-info">Grille 12 col.</span>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Colonne</label>
+            <input type="number" [(ngModel)]="selectedWidget.col" />
+          </div>
+          <div class="field">
+            <label>Ligne</label>
+            <input type="number" [(ngModel)]="selectedWidget.row" />
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Largeur</label>
+            <input type="number" [(ngModel)]="selectedWidget.width" />
+          </div>
+          <div class="field">
+            <label>Hauteur</label>
+            <input type="number" [(ngModel)]="selectedWidget.height" />
+          </div>
+        </div>
+
+        <p class="hint">Les collisions sont réorganisées automatiquement.</p>
+      </div>
+
+      <div class="config-tabs">
+        <button
+          *ngFor="let t of configTabs"
+          [class.active]="activeConfigTab === t.id"
+          (click)="activeConfigTab = t.id">
+          {{ t.label }}
+        </button>
+      </div>
+
+      <div class="config-body" *ngIf="activeConfigTab === 'donnees'">
+        <label class="field-label">TITRE</label>
+        <input type="text" [(ngModel)]="selectedWidget.title" class="full-input" />
+
+        <label class="field-label">SOURCE DE DONNÉES (REQUÊTE)</label>
+        <select [(ngModel)]="selectedWidget.dataSource" class="full-input">
+          <option *ngFor="let opt of dataSourceOptions" [value]="opt">{{ opt }}</option>
+        </select>
+
+        <!-- Champs spécifiques au KPI -->
+        <ng-container *ngIf="selectedWidget.kind === 'kpi'">
+          <label class="field-label">VALEUR</label>
+          <input type="text" [(ngModel)]="selectedWidget.value" class="full-input" />
+
+          <label class="field-label">TENDANCE (%)</label>
+          <input type="number" [(ngModel)]="selectedWidget.trend" class="full-input" />
+
+          <label class="field-label">LIBELLÉ DE LA TENDANCE</label>
+          <input type="text" [(ngModel)]="selectedWidget.trendLabel" class="full-input" />
+        </ng-container>
+      </div>
+
+      <div class="config-body placeholder" *ngIf="activeConfigTab !== 'donnees'">
+        Bientôt disponible.
+      </div>
+    </div>
+
+    <div class="config-panel-empty" *ngIf="!selectedWidget">
+      Sélectionnez un widget sur la grille pour le configurer, le déplacer ou ajuster sa taille.
+    </div>
+  </div>
+</div>

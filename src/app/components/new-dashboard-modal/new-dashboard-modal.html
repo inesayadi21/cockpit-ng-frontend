@@ -1,0 +1,55 @@
+<div class="modal-overlay" *ngIf="open" (click)="close.emit()">
+  <div class="modal-box" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h2>Nouveau tableau de bord</h2>
+      <button class="close-btn" (click)="close.emit()">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <label class="field">
+        <span class="field-label">NOM</span>
+        <input type="text" [(ngModel)]="name" placeholder="ex : Suivi de trésorerie Q3" />
+      </label>
+
+      <label class="field">
+        <span class="field-label">DESCRIPTION — optionnel</span>
+        <textarea [(ngModel)]="description" placeholder="À quoi sert ce tableau de bord ?"></textarea>
+      </label>
+
+      <div class="field">
+        <span class="field-label">COULEUR D'IDENTIFICATION</span>
+        <div class="color-picker">
+          <button
+            *ngFor="let c of colors"
+            class="color-dot"
+            [style.background-color]="c"
+            [class.selected]="selectedColor === c"
+            (click)="selectedColor = c">
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="field-label">MODÈLE DE DÉPART</span>
+        <div class="template-grid">
+          <div
+            class="template-card"
+            *ngFor="let t of templates"
+            [class.selected]="selectedTemplate === t.id"
+            (click)="selectedTemplate = t.id">
+            <span class="template-icon">{{ t.icon }}</span>
+            <div>
+              <div class="template-title">{{ t.title }}</div>
+              <div class="template-desc">{{ t.desc }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="close.emit()">Annuler</button>
+      <button class="btn-primary" (click)="onCreate()">Créer et éditer</button>
+    </div>
+  </div>
+</div>

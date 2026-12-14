@@ -1,0 +1,35 @@
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-icon">
+      <lucide-icon [img]="GridIcon" [size]="16"></lucide-icon>
+    </div>
+    <div>
+      <div class="brand-title">CockpitNG</div>
+      <div class="brand-subtitle">ProgesCode</div>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <a class="nav-item" routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+      <lucide-icon [img]="GridIcon" [size]="18"></lucide-icon>
+      Tableaux de bord
+    </a>
+    <a class="nav-item" routerLink="/requetes" routerLinkActive="active">
+      <lucide-icon [img]="DbIcon" [size]="18"></lucide-icon>
+      Requêtes
+    </a>
+    <a class="nav-item" routerLink="/parametres" routerLinkActive="active">
+      <lucide-icon [img]="SettingsIcon" [size]="18"></lucide-icon>
+      Paramètres
+    </a>
+  </nav>
+
+  <div class="user-account">
+    <div class="user-avatar">IA</div>
+    <div class="user-info">
+      <div class="user-name">Ines Ayadi</div>
+      <div class="user-role">Stagiaire</div>
+    </div>
+    <lucide-icon class="chevron" [img]="ChevronIcon" [size]="16"></lucide-icon>
+  </div>
+</aside>

@@ -1,0 +1,68 @@
+<div class="page">
+  <div class="head">
+    <div>
+      <h1>Requêtes de données</h1>
+      <p class="subtitle">Composez des jeux de données à partir d'une ou plusieurs sources métier.</p>
+    </div>
+    <button class="btn-primary" type="button" (click)="wizardOpen.set(true)">
+      <lucide-icon [img]="PlusIcon" [size]="16"></lucide-icon> Nouvelle requête
+    </button>
+  </div>
+
+  <div class="search">
+    <lucide-icon class="search-icon" [img]="SearchIcon" [size]="16"></lucide-icon>
+    <input #box type="text" placeholder="Rechercher par nom, description ou source..."
+           (input)="search.set(box.value)" />
+  </div>
+
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th>Nom</th><th>Sources</th><th>Visibilité</th><th>Utilisée par</th><th>Modifiée</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (q of filtered(); track q.id) {
+          <tr>
+            <td>
+              <div class="name">
+                {{ q.name }}
+                @if (q.transformations) {
+                  <span class="badge"><lucide-icon [img]="SparklesIcon" [size]="12"></lucide-icon> {{ q.transformations }}</span>
+                }
+              </div>
+              <div class="desc">{{ q.description }}</div>
+            </td>
+            <td>
+              <div class="chips">
+                @for (s of q.sources.slice(0, 2); track s) { <span class="chip">{{ s }}</span> }
+                @if (q.sources.length > 2) { <span class="chip">+{{ q.sources.length - 2 }}</span> }
+              </div>
+            </td>
+            <td>
+              @if (q.shared) {
+                <span class="vis shared"><lucide-icon [img]="ShareIcon" [size]="12"></lucide-icon> Partagée</span>
+              } @else {
+                <span class="vis private"><lucide-icon [img]="LockIcon" [size]="12"></lucide-icon> Personnelle</span>
+              }
+            </td>
+            <td class="muted">{{ q.widgets }} widget(s)</td>
+            <td class="date">{{ q.modified }}</td>
+            <td class="actions">
+              <button type="button" title="Modifier" aria-label="Modifier"><lucide-icon [img]="EditIcon" [size]="16"></lucide-icon></button>
+              <button type="button" title="Dupliquer" aria-label="Dupliquer" (click)="duplicate(q)"><lucide-icon [img]="CopyIcon" [size]="16"></lucide-icon></button>
+              <button type="button" title="Supprimer" aria-label="Supprimer" class="danger" (click)="remove(q)"><lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon></button>
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6" class="empty">Aucune requête ne correspond à votre recherche.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+@if (wizardOpen()) {
+  <app-query-wizard (closed)="wizardOpen.set(false)" />
+}

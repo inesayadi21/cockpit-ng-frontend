@@ -1,0 +1,132 @@
+<div class="viewer-page" [class.kiosk-mode]="kioskMode">
+  <div class="viewer-topbar" *ngIf="!kioskMode">
+    <button class="back-btn" (click)="goBack()">
+      <lucide-icon name="arrow-left" [size]="16"></lucide-icon>
+      Retour
+    </button>
+
+    <span class="bar-divider"></span>
+
+    <span class="dashboard-title">{{ dashboardName }}</span>
+    <span class="badge" *ngIf="status">{{ status }}</span>
+
+    <div class="topbar-actions">
+      <button class="auto-refresh-badge" (click)="toggleAutoRefresh()" [class.paused]="!autoRefreshEnabled">
+        <span class="dot" [class.paused]="!autoRefreshEnabled"></span>
+        {{ autoRefreshEnabled ? 'Auto · ' + secondsRemaining + 's' : 'Pause' }}
+      </button>
+
+      <button class="btn-icon icon-only" (click)="manualRefresh()" title="Rafraîchir maintenant">
+        <lucide-icon name="refresh-cw" [size]="15"></lucide-icon>
+      </button>
+
+      <button class="btn-icon" (click)="toggleKiosk()">
+        <lucide-icon name="monitor" [size]="15"></lucide-icon>
+        Kiosque
+      </button>
+
+      <button class="btn-icon" (click)="onShare()">
+        <lucide-icon name="save" [size]="15"></lucide-icon>
+        Partager
+      </button>
+      <button class="btn-primary" (click)="onEdit()">
+        <lucide-icon name="settings" [size]="15"></lucide-icon>
+        Modifier
+      </button>
+    </div>
+  </div>
+
+  <button class="exit-kiosk-btn" *ngIf="kioskMode" (click)="toggleKiosk()">
+    <lucide-icon name="x" [size]="18"></lucide-icon>
+  </button>
+
+  <div class="filters-bar" *ngIf="filters.length > 0 && !kioskMode">
+    <lucide-icon name="filter" [size]="15" color="#6b7280"></lucide-icon>
+
+    <div class="filter-group" *ngFor="let f of filters">
+      <label>{{ f.label }}</label>
+
+      <select *ngIf="f.type === 'select'" [(ngModel)]="f.value">
+        <option *ngFor="let opt of f.options" [value]="opt">{{ opt }}</option>
+      </select>
+
+      <select *ngIf="f.type === 'multiselect'" multiple [(ngModel)]="f.value" class="multiselect">
+        <option *ngFor="let opt of f.options" [value]="opt">{{ opt }}</option>
+      </select>
+    </div>
+
+    <button class="reset-btn" (click)="resetFilters()">
+      <lucide-icon name="rotate-ccw" [size]="14"></lucide-icon>
+      Réinitialiser
+    </button>
+  </div>
+
+  <div class="viewer-body">
+    <div class="canvas-grid">
+      <div
+        class="canvas-widget"
+        *ngFor="let w of widgets"
+        [style.grid-column]="w.col + ' / span ' + w.width"
+        [style.grid-row]="w.row + ' / span ' + w.height">
+
+        <div class="widget-card-header">
+          <span class="widget-card-title">{{ w.title }}</span>
+        </div>
+
+        <div class="widget-card-body" *ngIf="w.kind === 'kpi'">
+          <div class="kpi-value">{{ w.value }}</div>
+          <div class="kpi-trend" *ngIf="w.trend !== null" [class.positive]="w.trend >= 0">
+            <lucide-icon name="trending-up" [size]="12"></lucide-icon>
+            {{ w.trend }}% <span class="trend-label">{{ w.trendLabel }}</span>
+          </div>
+        </div>
+
+        <div class="widget-card-body donut-body" *ngIf="w.kind === 'donut'">
+          <div class="donut-chart" [style.background]="getDonutGradient(w)">
+            <div class="donut-hole"></div>
+          </div>
+          <div class="donut-legend">
+            <div class="legend-row" *ngFor="let d of w.data">
+              <span class="legend-dot" [style.background]="d.color"></span>
+              <span class="legend-label">{{ d.label }}</span>
+              <span class="legend-value">{{ d.value }} %</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="widget-card-body bar-body" *ngIf="w.kind === 'bar'">
+          <div class="bar-chart">
+            <div class="bar-col" *ngFor="let d of w.data">
+              <div class="bar-fill" [style.height.%]="(d.value / w.maxValue) * 100"></div>
+              <span class="bar-label">{{ d.label }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="widget-card-body table-body" *ngIf="w.kind === 'table'">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th *ngFor="let col of w.columns">{{ col }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let row of w.rows">
+                <td *ngFor="let cell of row">{{ cell }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="record-count">{{ w.recordCount }} enregistrements</p>
+        </div>
+
+        <div class="widget-card-body empty-body" *ngIf="w.kind === 'empty'">
+          <span class="empty-text">Aucune donnée ne correspond aux filtres actifs</span>
+        </div>
+
+        <div class="widget-card-footer">
+          <span>{{ w.dataSource }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

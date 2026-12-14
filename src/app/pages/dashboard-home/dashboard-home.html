@@ -1,0 +1,94 @@
+<div class="dashboard-home" (click)="closeMenu()">
+  <div class="header">
+    <div>
+      <h1>Tableaux de bord</h1>
+      <p>Créez, consultez et partagez vos tableaux de bord dynamiques.</p>
+    </div>
+    <button class="btn-primary" (click)="showModal = true">
+      + Nouveau tableau de bord
+    </button>
+  </div>
+
+  <div class="tabs">
+    <button
+      *ngFor="let tab of tabs"
+      class="tab"
+      [class.active]="activeTab === tab.id"
+      (click)="activeTab = tab.id">
+      {{ tab.label }}
+    </button>
+  </div>
+
+  <div class="toolbar">
+    <div class="search-box">
+      <input
+        type="text"
+        placeholder="Filtrer par nom ou étiquette…"
+        [(ngModel)]="search" />
+    </div>
+
+    <div class="toolbar-right">
+      <label class="sort-label">
+        Trier
+        <select [(ngModel)]="sort">
+          <option value="updated">Modification</option>
+          <option value="created">Création</option>
+          <option value="name">Nom</option>
+        </select>
+      </label>
+
+      <div class="view-toggle">
+        <button
+          [class.active]="view === 'grid'"
+          (click)="view = 'grid'">▦</button>
+        <button
+          [class.active]="view === 'list'"
+          (click)="view = 'list'">☰</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="cards-grid">
+    <div class="card" *ngFor="let d of filteredDashboards" [style.border-top-color]="d.color" (click)="openDashboard(d)">
+      <div class="card-header">
+        <span class="card-title">{{ d.name }}</span>
+        <div class="card-actions">
+          <span class="badge" *ngIf="d.status">{{ d.status }}</span>
+          <button
+            class="star-btn"
+            [class.active]="d.favorite"
+            (click)="toggleFavorite(d); $event.stopPropagation()">
+          </button>
+
+          <div class="menu-wrapper">
+            <button class="menu-btn" (click)="toggleMenu(d, $event)">⋯</button>
+            <div class="dropdown-menu" *ngIf="openMenuId === d.id" (click)="$event.stopPropagation()">
+              <button (click)="editDashboard(d)">✏️ Modifier</button>
+              <button (click)="duplicateDashboard(d)">📄 Dupliquer</button>
+              <button (click)="shareDashboard(d)">🔗 Partager</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="card-desc">{{ d.description }}</p>
+      <div class="card-footer">
+        <span>◈ {{ d.widgets }} widgets</span>
+        <span>👤 {{ d.access }}</span>
+        <span class="updated">{{ d.updated }}</span>
+      </div>
+    </div>
+  </div>
+
+  <app-new-dashboard-modal
+    [open]="showModal"
+    (close)="showModal = false"
+    (create)="onCreateDashboard($event)">
+  </app-new-dashboard-modal>
+
+  <app-share-modal
+    [open]="showShareModal"
+    [dashboardName]="dashboardToShare?.name || ''"
+    (close)="closeShareModal()"
+    (save)="onShareSave($event)">
+  </app-share-modal>
+</div>

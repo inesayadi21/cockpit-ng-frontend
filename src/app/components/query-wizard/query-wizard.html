@@ -1,0 +1,319 @@
+<div class="overlay" (click)="closed.emit()">
+  <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+
+    <header class="modal-head">
+      <h2>Assistant de création de requête</h2>
+      <button type="button" class="icon-btn" aria-label="Fermer" (click)="closed.emit()">
+        <lucide-icon [img]="CloseIcon" [size]="18"></lucide-icon>
+      </button>
+    </header>
+
+    <div class="mobile-progress">
+      <span [style.width.%]="(step() / steps.length) * 100"></span>
+    </div>
+
+    <div class="modal-body">
+      <nav class="stepper">
+        @for (s of steps; track s; let i = $index) {
+          <button type="button" class="step" [class.active]="step() === i + 1" [class.done]="step() > i + 1"
+                  (click)="goTo(i + 1)">
+            <span class="num">
+              @if (step() > i + 1) { <lucide-icon [img]="CheckIcon" [size]="12"></lucide-icon> } @else { {{ i + 1 }} }
+            </span>
+            {{ s }}
+          </button> 
+        }
+      </nav>
+
+      <section class="content">
+        @switch (step()) {
+
+          <!-- 1. Nom & description -->
+          @case (1) {
+            <label class="label" for="q-name">Nom de la requête</label>
+            <input id="q-name" class="input" type="text" placeholder="ex : CA & encaissements par client"
+                   [value]="name()" (input)="name.set($any($event.target).value)" />
+
+            <label class="label spaced" for="q-desc">Description <span class="optional">— optionnel</span></label>
+            <textarea id="q-desc" class="input" rows="3" placeholder="Documentez l'usage de cette requête"
+                      [value]="description()" (input)="description.set($any($event.target).value)"></textarea>
+
+            <div class="label spaced">Visibilité</div>
+            <div class="choices">
+              <button type="button" class="choice" [class.selected]="!shared()" (click)="shared.set(false)">
+                <strong>Personnelle</strong><span>Vous uniquement</span>
+              </button>
+              <button type="button" class="choice" [class.selected]="shared()" (click)="shared.set(true)">
+                <strong>Partagée</strong><span>Utilisateurs et groupes autorisés</span>
+              </button>
+            </div>
+          }
+
+          <!-- 2. Sources -->
+          @case (2) {
+            <div class="label">Sélectionnez une ou plusieurs sources</div>
+            <p class="hint">Combinez les tables métier nécessaires à votre analyse. Au moins une source est requise.</p>
+            <div class="source-grid">
+              @for (s of catalog; track s.name) {
+                <button type="button" class="source" [class.selected]="sources().includes(s.name)" (click)="toggleSource(s.name)">
+                  <span class="source-top"><strong>{{ s.name }}</strong><span class="provider">{{ s.provider }}</span></span>
+                  <small>{{ s.description }} ({{ s.provider }})</small>
+                  <small>{{ s.fields.length }} champs disponibles</small>
+                </button>
+              }
+            </div>
+          }
+
+          <!-- 3. Relations -->
+          @case (3) {
+            @if (sources().length < 2) {
+              <div class="empty-box tall">
+                <lucide-icon [img]="LinkIcon" [size]="22"></lucide-icon>
+                <strong>Une seule source sélectionnée</strong>
+                <p>Ajoutez une deuxième source pour définir des relations entre vos données.</p>
+              </div>
+            } @else {
+              <div class="section-head">
+                <div>
+                  <div class="label">Relations entre sources</div>
+                  <p class="hint">Reliez les champs communs pour joindre vos données.</p>
+                </div>
+                <button type="button" class="btn-ghost small" (click)="addRelation()">
+                  <lucide-icon [img]="PlusIcon" [size]="14"></lucide-icon> Relation
+                </button>
+              </div>
+              @if (relations().length === 0) {
+                <div class="empty-box"><strong>Aucune relation</strong><p>Ajoutez une relation pour joindre vos sources.</p></div>
+              }
+              @for (r of relations(); track $index; let i = $index) {
+                <div class="row">
+                  <select class="input" (change)="setRelation(i, 'left', $any($event.target).value)">
+                    @for (f of allFields(); track f.id) { <option [value]="f.id" [selected]="f.id === r.left">{{ f.source }} · {{ f.label }}</option> }
+                  </select>
+                  <select class="input narrow" (change)="setRelation(i, 'join', $any($event.target).value)">
+                    @for (j of joins; track j) { <option [selected]="j === r.join">{{ j }}</option> }
+                  </select>
+                  <select class="input" (change)="setRelation(i, 'right', $any($event.target).value)">
+                    @for (f of allFields(); track f.id) { <option [value]="f.id" [selected]="f.id === r.right">{{ f.source }} · {{ f.label }}</option> }
+                  </select>
+                  <button type="button" class="icon-btn danger" aria-label="Supprimer" (click)="removeRelation(i)">
+                    <lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon>
+                  </button>
+                </div>
+              }
+            }
+          }
+
+          <!-- 4. Champs -->
+          @case (4) {
+            <div class="label">Champs à inclure</div>
+            <p class="hint">Les champs sont regroupés par source pour lever toute ambiguïté.</p>
+            @for (c of selectedCatalog(); track c.name) {
+              <div class="group">
+                <div class="group-title">{{ c.name }} <span class="provider">{{ c.provider }}</span></div>
+                <div class="group-fields">
+                  @for (f of c.fields; track f.key) {
+                    <label class="checkbox">
+                      <input type="checkbox" [checked]="selectedFields().includes(c.name + '.' + f.key)"
+                             (change)="toggleField(c.name + '.' + f.key)" />
+                      {{ f.label }}
+                    </label>
+                  }
+                </div>
+              </div>
+            }
+          }
+
+          <!-- 5. Filtres -->
+          @case (5) {
+            <div class="section-head">
+              <div>
+                <div class="label">Filtres source</div>
+                <p class="hint">Appliqués après les relations et avant les transformations.</p>
+              </div>
+              <button type="button" class="btn-ghost small" (click)="addFilter()">
+                <lucide-icon [img]="PlusIcon" [size]="14"></lucide-icon> Critère
+              </button>
+            </div>
+            @if (filters().length === 0) {
+              <div class="empty-box tall">
+                <lucide-icon [img]="SparklesIcon" [size]="22"></lucide-icon>
+                <strong>Aucun filtre source</strong>
+                <p>La requête retournera toutes les lignes jointes.</p>
+              </div>
+            }
+            @for (c of filters(); track $index; let i = $index) {
+              <div class="row">
+                <select class="input" (change)="setFilter(i, 'field', $any($event.target).value)">
+                  @for (f of allFields(); track f.id) { <option [value]="f.id" [selected]="f.id === c.field">{{ f.source }} · {{ f.label }}</option> }
+                </select>
+                <select class="input narrow" (change)="setFilter(i, 'op', $any($event.target).value)">
+                  @for (o of operators; track o) { <option [selected]="o === c.op">{{ o }}</option> }
+                </select>
+                <input class="input" type="text" placeholder="Valeur" [value]="c.value"
+                       (input)="setFilter(i, 'value', $any($event.target).value)" />
+                <button type="button" class="icon-btn danger" aria-label="Supprimer" (click)="removeFilter(i)">
+                  <lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon>
+                </button>
+              </div>
+            }
+          }
+
+          <!-- 6. Transformations -->
+          @case (6) {
+            <div class="section-head">
+              <div>
+                <div class="label">Transformations des données</div>
+                <p class="hint">Appliquées dans l'ordre, après les filtres et avant l'agrégation.</p>
+              </div>
+              <button type="button" class="btn-primary small" (click)="addTransform()">
+                <lucide-icon [img]="PlusIcon" [size]="14"></lucide-icon> Transformation
+              </button>
+            </div>
+            @if (transforms().length === 0) {
+              <div class="empty-box tall">
+                <lucide-icon [img]="SparklesIcon" [size]="22"></lucide-icon>
+                <strong>Aucune transformation</strong>
+                <p>Ajoutez un renommage, un calcul, un formatage ou un filtre post-jointure.</p>
+              </div>
+            }
+            @for (t of transforms(); track $index; let i = $index) {
+              <div class="row">
+                <select class="input narrow" (change)="setTransform(i, 'type', $any($event.target).value)">
+                  @for (ty of transformTypes; track ty) { <option [selected]="ty === t.type">{{ ty }}</option> }
+                </select>
+                <select class="input" (change)="setTransform(i, 'field', $any($event.target).value)">
+                  @for (f of chosenFields(); track f.id) { <option [value]="f.id" [selected]="f.id === t.field">{{ f.source }} · {{ f.label }}</option> }
+                </select>
+                <input class="input" type="text" [placeholder]="paramHint(t.type)" [value]="t.param"
+                       [disabled]="t.type === 'Majuscules'" (input)="setTransform(i, 'param', $any($event.target).value)" />
+                <button type="button" class="icon-btn danger" aria-label="Supprimer" (click)="removeTransform(i)">
+                  <lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon>
+                </button>
+              </div>
+            }
+            <div class="label spaced">Aperçu transformé</div>
+            <ng-container [ngTemplateOutlet]="preview"
+              [ngTemplateOutletContext]="{ $implicit: stagePreview(), empty: 'Configurez des champs et relations pour prévisualiser le résultat.' }" />
+          }
+
+          <!-- 7. Regroupement -->
+          @case (7) {
+            <div class="label">Regroupement et agrégation</div>
+            <p class="hint">Les calculs sont effectués après les transformations.</p>
+
+            <div class="label">Regrouper par</div>
+            <div class="chips">
+              @for (f of chosenFields(); track f.id) {
+                <button type="button" class="chip" [class.selected]="groupBy().includes(f.id)" (click)="toggleGroup(f.id)">
+                  {{ f.source }} · {{ f.label }}
+                </button>
+              } @empty { <span class="hint">Sélectionnez d'abord des champs à l'étape 4.</span> }
+            </div>
+
+            <div class="two-cols">
+              <div>
+                <div class="label">Agrégation</div>
+                <select class="input" (change)="setAggFn($any($event.target).value)">
+                  @for (o of aggOptions; track o.v) { <option [value]="o.v" [selected]="o.v === aggFn()">{{ o.l }}</option> }
+                </select>
+              </div>
+              <div>
+                <div class="label">Champ agrégé</div>
+                <select class="input" [disabled]="aggFn() === 'none'" (change)="aggField.set($any($event.target).value)">
+                  <option value="">—</option>
+                  @for (f of aggFieldOptions(); track f.id) { <option [value]="f.id" [selected]="f.id === aggField()">{{ f.source }} · {{ f.label }}</option> }
+                </select>
+              </div>
+            </div>
+          }
+
+          <!-- 8. Tri -->
+          @case (8) {
+            <div class="label">Tri et limite</div>
+            <p class="hint">Le tri est la dernière opération de traitement.</p>
+            <div class="two-cols">
+              <div>
+                <div class="label">Trier par</div>
+                <select class="input" (change)="sortField.set($any($event.target).value)">
+                  <option value="">— Aucun —</option>
+                  @for (c of sortOptions(); track c.id) { <option [value]="c.id" [selected]="c.id === sortField()">{{ c.label }}</option> }
+                </select>
+              </div>
+              <div>
+                <div class="label">Direction</div>
+                <select class="input" (change)="sortDir.set($any($event.target).value)">
+                  <option value="asc" [selected]="sortDir() === 'asc'">Ascendant</option>
+                  <option value="desc" [selected]="sortDir() === 'desc'">Descendant</option>
+                </select>
+              </div>
+            </div>
+            <div class="label spaced">Nombre maximum de lignes</div>
+            <input class="input small-input" type="number" min="1" [value]="limit()" (input)="limit.set(+$any($event.target).value)" />
+          }
+
+          <!-- 9. Valider -->
+          @case (9) {
+            <div class="summary">
+              <div class="summary-title">{{ name() || 'Requête sans nom' }}</div>
+              <div class="summary-desc">{{ description() || 'Aucune description' }}</div>
+              <div class="chips tight">
+                <span class="tag">{{ plural(relations().length, 'relation') }}</span>
+                <span class="tag">{{ plural(selectedFields().length, 'champ') }}</span>
+                <span class="tag">{{ plural(filters().length, 'filtre') }}</span>
+                <span class="tag">{{ plural(transforms().length, 'transformation') }}</span>
+              </div>
+            </div>
+            <div class="order">
+              <strong>Ordre de traitement :</strong> Sources → Relations → Filtres → Transformations → Agrégation → Tri
+            </div>
+            @if (missing().length) {
+              <div class="warning">Pour enregistrer, il manque : {{ missing().join(', ') }}.</div>
+            }
+            <div class="label">Aperçu final</div>
+            <ng-container [ngTemplateOutlet]="preview"
+              [ngTemplateOutletContext]="{ $implicit: finalPreview(), empty: 'Aucune ligne ne correspond à cette configuration.' }" />
+          }
+        }
+      </section>
+    </div>
+
+    <footer class="modal-foot">
+      <span class="progress">Étape {{ step() }} sur {{ steps.length }} — {{ stepLabel() }}</span>
+      <div class="foot-actions">
+        @if (step() > 1) {
+          <button type="button" class="btn-ghost" (click)="prev()">
+            <lucide-icon [img]="PrevIcon" [size]="16"></lucide-icon> Précédent
+          </button>
+        }
+        @if (step() < 9) {
+          <button type="button" class="btn-primary" (click)="next()">
+            Suivant <lucide-icon [img]="NextIcon" [size]="16"></lucide-icon>
+          </button>
+        } @else {
+          <button type="button" class="btn-primary" [disabled]="!canSave()" (click)="save()">
+            <lucide-icon [img]="CheckIcon" [size]="16"></lucide-icon> Enregistrer la requête
+          </button>
+        }
+      </div>
+    </footer>
+  </div>
+</div>
+
+<!-- Tableau d'aperçu réutilisable -->
+<ng-template #preview let-data let-empty="empty">
+  @if (data.cols.length > 0 && data.rows.length > 0) {
+    <div class="table-wrap">
+      <table>
+        <thead><tr>@for (c of data.cols; track c.id) { <th>{{ c.label }}</th> }</tr></thead>
+        <tbody>
+          @for (r of data.rows; track $index) {
+            <tr>@for (c of data.cols; track c.id) { <td>{{ fmt(r[c.id]) }}</td> }</tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <div class="empty-box"><p>{{ empty }}</p></div>
+  }
+</ng-template>
