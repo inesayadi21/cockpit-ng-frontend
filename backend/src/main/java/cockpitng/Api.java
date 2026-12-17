@@ -40,8 +40,10 @@ class Api {
   private final Dashboards dashboards;
   private final Queries queries;
   private final Audit audit;
+  private final Throttle throttle;
 
-  Api(Users users, Dashboards dashboards, Queries queries, Audit audit) {
+  Api(Users users, Dashboards dashboards, Queries queries, Audit audit, Throttle throttle) {
+    this.throttle = throttle;
     this.users = users;
     this.dashboards = dashboards;
     this.queries = queries;
@@ -56,7 +58,11 @@ class Api {
   @PostMapping("/signup")
   @ResponseStatus(HttpStatus.CREATED)
   Users.Account signup(@RequestBody Signup body) {
+    if (!throttle.signupAllowed()) {
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Trop de comptes créés : réessayez plus tard.");
+    }
     var account = users.create(body.username(), body.name(), body.password());
+    throttle.signupDone();
     audit.add(account, "Création de compte", account.name());
     return account;
   }

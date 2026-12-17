@@ -59,8 +59,10 @@ class DemoData implements ApplicationRunner {
     }
     var now = OffsetDateTime.now();
     for (JsonNode q : demo.path("queries")) {
-      db.sql("INSERT INTO data_query (id, owner_id, name, shared, content, updated_at) VALUES (?, 'ines', ?, ?, ?, ?)")
-          .params(q.path("id").asString(), q.path("name").asString(), q.path("shared").asBoolean(), json.writeValueAsString(q), now)
+      // Les requêtes partagées appartiennent à l'administratrice, qui gère le catalogue (cahier §2.2)
+      boolean shared = q.path("shared").asBoolean();
+      db.sql("INSERT INTO data_query (id, owner_id, name, shared, content, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+          .params(q.path("id").asString(), shared ? "sonia" : "ines", q.path("name").asString(), shared, json.writeValueAsString(q), now)
           .update();
     }
     for (JsonNode d : demo.path("dashboards")) {

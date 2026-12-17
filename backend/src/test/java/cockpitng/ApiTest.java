@@ -10,9 +10,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,6 +32,13 @@ import org.springframework.transaction.annotation.Transactional;
 class ApiTest {
 
   @Autowired MockMvc mvc;
+  @Autowired Throttle throttle;
+
+  /** Les compteurs anti-rafale vivent en mémoire, hors de la base : on les vide entre deux tests. */
+  @BeforeEach
+  void resetThrottle() {
+    throttle.reset();
+  }
 
   private ResultActions as(String who, MockHttpServletRequestBuilder request, String body) throws Exception {
     return mvc.perform(request.with(user(who)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body));
@@ -174,6 +183,50 @@ class ApiTest {
     as("ines", put("/api/dashboards/d-3"), "{\"version\":1,\"config\":%s}".formatted(config("Paie", "Publié", widget))).andExpect(status().isOk());
     as("karim", get("/api/queries")).andExpect(jsonPath("$[?(@.id=='q-secrete')].editable").value(false));
     as("karim", delete("/api/queries/q-secrete")).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void cinqMauvaisMotsDePasseBloquentLIdentifiant() throws Exception {
+    for (int i = 0; i < Throttle.MAX_FAILURES; i++) {
+      mvc.perform(post("/api/login").with(csrf()).param("username", "karim").param("password", "faux-" + i)).andExpect(status().isUnauthorized());
+    }
+    // Même le bon mot de passe est refusé pendant le blocage, et la réponse dit combien de temps attendre
+    mvc.perform(post("/api/login").with(csrf()).param("username", "Karim").param("password", "secret-de-test"))
+        .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+    // Les autres comptes ne sont pas touchés
+    mvc.perform(post("/api/login").with(csrf()).param("username", "ines").param("password", "secret-de-test")).andExpect(status().isNoContent());
+  }
+
+  @Test
+  void uneConnexionReussieRemetLeCompteurAZero() throws Exception {
+    for (int i = 0; i < Throttle.MAX_FAILURES - 1; i++) {
+      mvc.perform(post("/api/login").with(csrf()).param("username", "sonia").param("password", "faux")).andExpect(status().isUnauthorized());
+    }
+    mvc.perform(post("/api/login").with(csrf()).param("username", "sonia").param("password", "secret-de-test")).andExpect(status().isNoContent());
+    mvc.perform(post("/api/login").with(csrf()).param("username", "sonia").param("password", "faux")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void lesCreationsDeComptesSontLimitees() throws Exception {
+    // Les essais refusés ne comptent pas
+    signup("ab", "Nom Correct", "motdepasse-8").andExpect(status().isBadRequest());
+    for (int i = 0; i < Throttle.MAX_SIGNUPS; i++) {
+      signup("robot-" + i, "Robot " + i, "motdepasse-8").andExpect(status().isCreated());
+    }
+    signup("robot-x", "Robot X", "motdepasse-8").andExpect(status().isTooManyRequests());
+  }
+
+  @Test
+  void seuleLAdministratricePartageUneRequete() throws Exception {
+    String q = "{\"id\":\"%s\",\"name\":\"Catalogue\",\"shared\":%s,\"sourceIds\":[],\"conditions\":[]}";
+    // Un utilisateur ne peut ni publier dans le catalogue partagé, ni y faire passer sa requête privée
+    as("karim", post("/api/queries"), q.formatted("q-k", true)).andExpect(status().isForbidden());
+    as("karim", post("/api/queries"), q.formatted("q-k", false)).andExpect(status().isCreated());
+    as("karim", put("/api/queries/q-k"), q.formatted("q-k", true)).andExpect(status().isForbidden());
+    as("ines", get("/api/queries")).andExpect(jsonPath("$[*].id", not(hasItem("q-k"))));
+    // L'administratrice, elle, gère le catalogue : tout le monde voit sa requête
+    as("sonia", post("/api/queries"), q.formatted("q-s", true)).andExpect(status().isCreated());
+    as("ines", get("/api/queries")).andExpect(jsonPath("$[*].id", hasItem("q-s")));
   }
 
   @Test

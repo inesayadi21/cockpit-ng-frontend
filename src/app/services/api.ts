@@ -75,12 +75,14 @@ export async function connect(): Promise<void> {
 }
 
 /** Connexion : 'ok', 'refused' (mauvais identifiants) ou 'down'. */
-export async function login(username: string, password: string): Promise<'ok' | 'refused' | 'down'> {
+/** 'blocked' : trop de mots de passe faux pour cet identifiant, le serveur le bloque quelques minutes. */
+export async function login(username: string, password: string): Promise<'ok' | 'refused' | 'blocked' | 'down'> {
   try {
     await request('POST', '/login', new URLSearchParams({ username, password }));
     return 'ok';
   } catch (error) {
-    return error instanceof ApiError && error.status === 401 ? 'refused' : 'down';
+    const status = error instanceof ApiError ? error.status : 0;
+    return status === 401 ? 'refused' : status === 429 ? 'blocked' : 'down';
   }
 }
 
@@ -88,13 +90,13 @@ export async function login(username: string, password: string): Promise<'ok' | 
  * Création de compte : 'ok', 'taken' (identifiant ou nom déjà pris), 'invalid' (refusé par les contrôles du serveur)
  * ou 'down'. Le serveur ne fait jamais confiance à ce que l'écran a vérifié : il recontrôle tout.
  */
-export async function signup(username: string, name: string, password: string): Promise<'ok' | 'taken' | 'invalid' | 'down'> {
+export async function signup(username: string, name: string, password: string): Promise<'ok' | 'taken' | 'invalid' | 'busy' | 'down'> {
   try {
     await request('POST', '/signup', JSON.stringify({ username, name, password }), 'application/json');
     return 'ok';
   } catch (error) {
     const status = error instanceof ApiError ? error.status : 0;
-    return status === 409 ? 'taken' : status === 400 ? 'invalid' : 'down';
+    return status === 409 ? 'taken' : status === 400 ? 'invalid' : status === 429 ? 'busy' : 'down';
   }
 }
 

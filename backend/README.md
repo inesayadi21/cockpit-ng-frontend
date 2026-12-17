@@ -19,17 +19,22 @@ sans connexion avec `/login`). Un nouveau compte n'est jamais administrateur ni 
 une équipe donnerait accès à ses tableaux de bord. Son nom ne peut reprendre ni celui d'une personne ni celui d'une équipe.
 Les mots de passe sont gardés sous forme d'empreinte BCrypt : personne, pas même un administrateur, ne peut les relire.
 
+Contre les robots (`Throttle.java`) : 5 mots de passe faux de suite bloquent l'identifiant 5 minutes (réponse 429),
+et au plus 10 comptes peuvent être créés par heure. Seule l'administratrice peut ajouter une requête au catalogue
+partagé (200 au plus) ; chacun garde 50 requêtes personnelles.
+
 ## Se repérer
 - `Api.java` : les adresses (`/api/...`), sans aucune règle
 - `Dashboards.java` : tableaux de bord ; `rightOf` est le seul endroit qui décide des droits
 - `Queries.java`, `Audit.java`, `Users.java` : requêtes, journal, comptes
-- `SecurityConfig.java` : connexion, session, protection CSRF
+- `SecurityConfig.java` : connexion, session, protection CSRF ; `Throttle.java` : freins anti-robots
 - `db/migration` : schéma de la base (Flyway) ; on ajoute un fichier `V2__...`, on ne modifie jamais `V1`
 
 Tests : `./mvnw test`
 
 ## Limites connues
 - Les chiffres des widgets restent des données de démonstration calculées dans le navigateur.
-- Pas de limite d'essais de mot de passe ni d'inscriptions, pas de HTTPS : ne pas mettre en ligne tel quel.
+- Pas de HTTPS. Les compteurs anti-robots vivent en mémoire (remis à zéro au redémarrage) et ne distinguent pas les
+  adresses IP : un robot peut bloquer un identifiant 5 minutes. Ne pas mettre en ligne tel quel.
 - Pas d'écran pour gérer les comptes (rôle, équipe, suppression, mot de passe oublié).
 - Pas de transfert de propriété, d'e-mails, ni de versions pour les requêtes.

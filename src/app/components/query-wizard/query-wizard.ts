@@ -4,6 +4,7 @@ import { Component, computed, inject, input, OnInit, output, signal } from '@ang
 import { NgTemplateOutlet } from '@angular/common';
 import { LucideAngularModule, X, Check, ChevronLeft, ChevronRight, Link2, Sparkles, Plus, Trash2 } from 'lucide-angular';
 import { QueryStore } from '../../services/query-store';
+import { account } from '../../services/api';
 import { CATALOG, CatalogField } from '../../services/source-catalog';
 import { displayTable, evaluateFormula, resultTable } from '../../services/query-engine';
 import { Aggregation, DataQuery, FilterOperator, QueryJoin, QueryTransformation } from '../../models/query';
@@ -86,6 +87,9 @@ export class QueryWizard implements OnInit {
   name = signal('');
   description = signal('');
   shared = signal(false);
+  /** Le catalogue partagé est réservé à l'administrateur (le serveur le vérifie aussi). Sans serveur : pas de restriction. */
+  private wasShared = signal(false);
+  canShare = computed(() => !account() || account()!.admin || this.wasShared());
   sources = signal<string[]>([]);
   relations = signal<Relation[]>([]);
   selectedFields = signal<string[]>([]);
@@ -368,6 +372,7 @@ export class QueryWizard implements OnInit {
     this.name.set(q.name);
     this.description.set(q.description);
     this.shared.set(q.shared);
+    this.wasShared.set(q.shared);
     this.sources.set(q.sourceIds.flatMap((id) => CATALOG.find((c) => c.id === id)?.name ?? []));
     this.relations.set(
       q.joins.map((j) => ({

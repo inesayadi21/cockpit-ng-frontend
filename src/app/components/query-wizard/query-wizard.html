@@ -43,10 +43,15 @@
               <button type="button" class="choice" [class.selected]="!shared()" (click)="shared.set(false)">
                 <strong>{{ 'Personnelle' | t }}</strong><span>{{ 'Vous uniquement' | t }}</span>
               </button>
-              <button type="button" class="choice" [class.selected]="shared()" (click)="shared.set(true)">
-                <strong>{{ 'Partagée' | t }}</strong><span>{{ 'Utilisateurs et groupes autorisés' | t }}</span>
-              </button>
+              @if (canShare()) {
+                <button type="button" class="choice" [class.selected]="shared()" (click)="shared.set(true)">
+                  <strong>{{ 'Partagée' | t }}</strong><span>{{ 'Utilisateurs et groupes autorisés' | t }}</span>
+                </button>
+              }
             </div>
+            @if (!canShare()) {
+              <p class="hint">{{ 'Seul un administrateur peut ajouter une requête au catalogue partagé.' | t }}</p>
+            }
           }
 
           <!-- 2. Sources -->

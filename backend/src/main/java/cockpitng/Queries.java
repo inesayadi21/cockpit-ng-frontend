@@ -21,6 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class Queries {
 
   static final int MAX_PER_USER = 50;
+  static final int MAX_SHARED = 200;
 
   record Stored(String id, String ownerId, String name, boolean shared, String content, OffsetDateTime updatedAt) {}
 
@@ -55,17 +56,21 @@ public class Queries {
     ObjectNode q = checked(wanted);
     String id = Checks.id(q.path("id").asString(""));
     if (find(id) != null) throw new ResponseStatusException(CONFLICT, "Cet identifiant est déjà pris.");
-    int count = db.sql("SELECT COUNT(*) FROM data_query WHERE owner_id = ? AND NOT shared").param(user.id()).query(Integer.class).single();
     boolean shared = q.path("shared").asBoolean(false);
-    if (!shared && count >= MAX_PER_USER) throw new ResponseStatusException(CONFLICT, "Limite de requêtes atteinte.");
+    if (shared) onlyAdminShares(user);
+    checkRoom(user, shared);
     db.sql("INSERT INTO data_query (id, owner_id, name, shared, content, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
         .params(id, user.id(), q.path("name").asString(), shared, json.writeValueAsString(q), OffsetDateTime.now()).update();
     audit.add(user, "Création de requête", q.path("name").asString());
   }
 
   public void update(Users.Account user, String id, JsonNode wanted) {
-    require(user, id);
+    Stored before = require(user, id);
     ObjectNode q = checked(wanted).put("id", id);
+    boolean shared = q.path("shared").asBoolean(false);
+    // Une requête déjà partagée le reste pour son auteur ; la rendre partagée demande l'administrateur
+    if (shared && !before.shared()) onlyAdminShares(user);
+    if (shared != before.shared()) checkRoom(user, shared);
     db.sql("UPDATE data_query SET name = ?, shared = ?, content = ?, updated_at = ? WHERE id = ?")
         .params(q.path("name").asString(), q.path("shared").asBoolean(false), json.writeValueAsString(q), OffsetDateTime.now(), id)
         .update();
@@ -76,6 +81,19 @@ public class Queries {
     Stored q = require(user, id);
     db.sql("DELETE FROM data_query WHERE id = ?").param(id).update();
     audit.add(user, "Suppression de requête", q.name());
+  }
+
+  /** Le catalogue partagé est géré par l'administrateur (cahier §2.2) : sinon chacun pourrait le remplir pour tous. */
+  private static void onlyAdminShares(Users.Account user) {
+    if (!user.admin()) throw new ResponseStatusException(FORBIDDEN, "Seul un administrateur peut partager une requête.");
+  }
+
+  /** Limites : 50 requêtes personnelles par personne, 200 dans le catalogue partagé. */
+  private void checkRoom(Users.Account user, boolean shared) {
+    int count = shared
+        ? db.sql("SELECT COUNT(*) FROM data_query WHERE shared").query(Integer.class).single()
+        : db.sql("SELECT COUNT(*) FROM data_query WHERE owner_id = ? AND NOT shared").param(user.id()).query(Integer.class).single();
+    if (count >= (shared ? MAX_SHARED : MAX_PER_USER)) throw new ResponseStatusException(CONFLICT, "Limite de requêtes atteinte.");
   }
 
   private Stored require(Users.Account user, String id) {

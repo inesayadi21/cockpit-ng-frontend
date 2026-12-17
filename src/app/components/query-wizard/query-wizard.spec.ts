@@ -4,6 +4,7 @@ import { QueryWizard } from './query-wizard';
 import { DataQuery } from '../../models/query';
 import { DEMO_QUERIES } from '../../services/demo-data';
 import { QueryStore } from '../../services/query-store';
+import { account } from '../../services/api';
 
 describe('QueryWizard', () => {
   let component: QueryWizard;
@@ -34,6 +35,20 @@ describe('QueryWizard', () => {
     component.addRelation();
     expect(component.unlinkedSources()).toEqual([]);
     expect(component.canSave()).toBe(true);
+  });
+
+  it('ne propose « Partagée » qu’à l’administrateur quand le serveur est branché', async () => {
+    const choices = () => [...fixture.nativeElement.querySelectorAll('.choice strong')].map((e: Element) => e.textContent?.trim());
+    try {
+      account.set({ id: 'karim', name: 'Karim', team: null, admin: false } as never);
+      fixture.detectChanges();
+      expect(choices()).toEqual(['Personnelle']);
+      account.set({ id: 'sonia', name: 'Sonia', team: null, admin: true } as never);
+      fixture.detectChanges();
+      expect(choices()).toEqual(['Personnelle', 'Partagée']);
+    } finally {
+      account.set(null);
+    }
   });
 
   describe('modification', () => {
