@@ -1,12 +1,12 @@
 <div class="modal-overlay" *ngIf="open" (click)="onCancel()">
   <div class="modal" (click)="$event.stopPropagation()">
     <div class="modal-header">
-      <h2>Partager — {{ dashboardName }}</h2>
+      <h2>{{ 'Partager —' | t }} {{ dashboardName }}</h2>
       <button class="close-btn" (click)="onCancel()">✕</button>
     </div>
 
     <div class="modal-body">
-      <p class="section-label">NIVEAU DE PARTAGE</p>
+      <p class="section-label">{{ 'NIVEAU DE PARTAGE' | t }}</p>
 
       <div
         class="level-option"
@@ -15,30 +15,41 @@
         (click)="level = l.id">
         <span class="level-icon">{{ l.icon }}</span>
         <div class="level-text">
-          <div class="level-title">{{ l.label }}</div>
-          <div class="level-desc">{{ l.desc }}</div>
+          <div class="level-title">{{ l.label | t }}</div>
+          <div class="level-desc">{{ l.desc | t }}</div>
         </div>
         <span class="radio-dot" [class.checked]="level === l.id"></span>
       </div>
 
       <ng-container *ngIf="level !== 'private'">
-        <p class="section-label">PERSONNES AYANT ACCÈS</p>
-        <div class="person-row" *ngFor="let p of people">
-          <span class="avatar">{{ p.initials }}</span>
+        <p class="section-label">{{ 'PERSONNES AYANT ACCÈS' | t }}</p>
+        <div class="person-row">
+          <span class="avatar">★</span>
+          <span class="person-name">{{ 'Vous' | t }}</span>
+          <span class="owner">{{ 'Propriétaire' | t }}</span>
+        </div>
+        <div class="person-row" *ngFor="let p of people; trackBy: trackByName">
+          <span class="avatar">{{ initials(p.name) }}</span>
           <span class="person-name">{{ p.name }}</span>
           <select [(ngModel)]="p.role">
-            <option value="Edition">Édition</option>
-            <option value="Lecture">Lecture</option>
+            <option value="Edition">{{ 'Édition' | t }}</option>
+            <option value="Lecture">{{ 'Lecture' | t }}</option>
           </select>
-          <button class="remove-btn" (click)="removePerson(p)">✕</button>
+          <button class="remove-btn" [attr.aria-label]="('Retirer l\'accès de' | t) + ' ' + p.name" (click)="removePerson(p)">✕</button>
         </div>
-        <p class="hint">Les bénéficiaires reçoivent une notification avec un lien direct vers le tableau de bord.</p>
+        <div class="person-row">
+          <input class="add-person" type="text" list="share-directory" maxlength="80" [placeholder]="'Nom d\'une personne ou d\'un groupe' | t"
+                 [attr.aria-label]="'Nom d\'une personne ou d\'un groupe' | t" [(ngModel)]="newPerson" (keydown.enter)="addPerson()" />
+          <button class="btn-secondary" [disabled]="!newPerson.trim()" (click)="addPerson()">{{ 'Ajouter' | t }}</button>
+        </div>
+        <datalist id="share-directory"><option *ngFor="let n of directory" [value]="n"></option></datalist>
+        <p class="hint">{{ 'Version de démonstration : le partage est gardé dans ce navigateur, personne n\'est encore prévenu.' | t }}</p>
       </ng-container>
     </div>
 
     <div class="modal-footer">
-      <button class="btn-secondary" (click)="onCancel()">Annuler</button>
-      <button class="btn-primary" (click)="onSave()">Enregistrer le partage</button>
+      <button class="btn-secondary" (click)="onCancel()">{{ 'Annuler' | t }}</button>
+      <button class="btn-primary" (click)="onSave()">{{ 'Enregistrer le partage' | t }}</button>
     </div>
   </div>
 </div>

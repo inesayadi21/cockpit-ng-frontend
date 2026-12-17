@@ -1,79 +1,136 @@
 <div class="dashboard-home" (click)="closeMenu()">
   <div class="header">
     <div>
-      <h1>Tableaux de bord</h1>
-      <p>Créez, consultez et partagez vos tableaux de bord dynamiques.</p>
+      <h1>{{ 'Tableaux de bord' | t }}</h1>
+      <p>{{ 'Créez, consultez et partagez vos tableaux de bord dynamiques.' | t }}</p>
     </div>
-    <button class="btn-primary" (click)="showModal = true">
-      + Nouveau tableau de bord
-    </button>
+    <div class="header-actions">
+      <button class="btn-light" (click)="fileInput.click()">
+        <lucide-icon [img]="icons.Upload" [size]="16"></lucide-icon>
+        {{ 'Importer' | t }}
+      </button>
+      <input #fileInput type="file" accept=".json,application/json" hidden (change)="importDashboard(fileInput)" />
+      <button class="btn-primary" (click)="openCreation()">
+        <lucide-icon [img]="icons.Plus" [size]="16"></lucide-icon>
+        {{ 'Nouveau tableau de bord' | t }}
+      </button>
+    </div>
   </div>
+
+  <p class="import-error" role="alert" *ngIf="importError">
+    {{ importError }}
+    <button type="button" (click)="importError = ''">{{ 'Fermer' | t }}</button>
+  </p>
 
   <div class="tabs">
     <button
-      *ngFor="let tab of tabs"
+      *ngFor="let tab of tabs; trackBy: trackById"
       class="tab"
       [class.active]="activeTab === tab.id"
       (click)="activeTab = tab.id">
-      {{ tab.label }}
+      {{ tab.label | t }}
     </button>
   </div>
 
   <div class="toolbar">
     <div class="search-box">
+      <lucide-icon [img]="icons.Search" [size]="14"></lucide-icon>
       <input
         type="text"
-        placeholder="Filtrer par nom ou étiquette…"
+        [placeholder]="'Filtrer par nom ou étiquette…' | t"
         [(ngModel)]="search" />
     </div>
 
     <div class="toolbar-right">
       <label class="sort-label">
-        Trier
-        <select [(ngModel)]="sort">
-          <option value="updated">Modification</option>
-          <option value="created">Création</option>
-          <option value="name">Nom</option>
+        {{ 'Trier' | t }}
+        <select [(ngModel)]="sort" (ngModelChange)="savePreferences()">
+          <option value="updated">{{ 'Modification' | t }}</option>
+          <option value="created">{{ 'Création' | t }}</option>
+          <option value="name">{{ 'Nom' | t }}</option>
+          <option value="popular">{{ 'Popularité' | t }}</option>
         </select>
       </label>
 
       <div class="view-toggle">
         <button
           [class.active]="view === 'grid'"
-          (click)="view = 'grid'">▦</button>
+          [attr.aria-label]="'Vue vignettes' | t"
+          (click)="view = 'grid'; savePreferences()"><lucide-icon [img]="icons.LayoutGrid" [size]="14"></lucide-icon></button>
         <button
           [class.active]="view === 'list'"
-          (click)="view = 'list'">☰</button>
+          [attr.aria-label]="'Vue liste' | t"
+          (click)="view = 'list'; savePreferences()"><lucide-icon [img]="icons.List" [size]="14"></lucide-icon></button>
       </div>
     </div>
   </div>
 
-  <div class="cards-grid">
-    <div class="card" *ngFor="let d of filteredDashboards" [style.border-top-color]="d.color" (click)="openDashboard(d)">
+  <div class="folders" *ngIf="folders.length">
+    <button type="button" [class.active]="!currentFolder" (click)="folder = ''">{{ 'Tous les dossiers' | t }}</button>
+    <button type="button" *ngFor="let f of folders; trackBy: trackByValue"
+            [class.active]="currentFolder === f" (click)="folder = f">
+      <lucide-icon [img]="icons.Folder" [size]="13"></lucide-icon> {{ f }}
+    </button>
+  </div>
+  <datalist id="folder-names">
+    <option *ngFor="let f of folders; trackBy: trackByValue" [value]="f"></option>
+  </datalist>
+
+  <div class="empty-state" *ngIf="filteredDashboards.length === 0">
+    <lucide-icon [img]="icons.Star" [size]="24"></lucide-icon>
+    <strong>{{ 'Aucun tableau de bord' | t }}</strong>
+    <p>{{ emptyText | t }}</p>
+  </div>
+
+  <!-- La même carte sert aux deux vues : seule la mise en page change (classe .list) -->
+  <div class="cards-grid" [class.list]="view === 'list'">
+    <div class="card" *ngFor="let d of filteredDashboards; trackBy: trackById"
+         [style.--accent]="d.color" tabindex="0"
+         (click)="openDashboard(d)" (keydown.enter)="openDashboard(d)">
       <div class="card-header">
         <span class="card-title">{{ d.name }}</span>
-        <div class="card-actions">
-          <span class="badge" *ngIf="d.status">{{ d.status }}</span>
-          <button
-            class="star-btn"
-            [class.active]="d.favorite"
-            (click)="toggleFavorite(d); $event.stopPropagation()">
-          </button>
+        <span class="badge" *ngIf="d.status">{{ d.status | t }}</span>
+      </div>
 
-          <div class="menu-wrapper">
-            <button class="menu-btn" (click)="toggleMenu(d, $event)">⋯</button>
-            <div class="dropdown-menu" *ngIf="openMenuId === d.id" (click)="$event.stopPropagation()">
-              <button (click)="editDashboard(d)">✏️ Modifier</button>
-              <button (click)="duplicateDashboard(d)">📄 Dupliquer</button>
-              <button (click)="shareDashboard(d)">🔗 Partager</button>
-            </div>
+      <div class="card-actions" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
+        <button
+          class="icon-btn star-btn"
+          [class.active]="d.favorite"
+          [attr.aria-label]="d.favorite ? ('Retirer des favoris' | t) : ('Ajouter aux favoris' | t)"
+          (click)="toggleFavorite(d)">
+          <lucide-icon [img]="icons.Star" [size]="14"></lucide-icon>
+        </button>
+
+        <div class="menu-wrapper">
+          <button class="icon-btn" [attr.aria-label]="'Actions' | t" (click)="toggleMenu(d, $event)">
+            <lucide-icon [img]="icons.Ellipsis" [size]="14"></lucide-icon>
+          </button>
+          <div class="dropdown-menu" *ngIf="openMenuId === d.id">
+            <button (click)="editDashboard(d)"><lucide-icon [img]="icons.Pencil" [size]="14"></lucide-icon> {{ 'Modifier' | t }}</button>
+            <button (click)="duplicateDashboard(d)"><lucide-icon [img]="icons.Copy" [size]="14"></lucide-icon> {{ 'Dupliquer' | t }}</button>
+            <button (click)="shareDashboard(d)"><lucide-icon [img]="icons.Share2" [size]="14"></lucide-icon> {{ 'Partager' | t }}</button>
+            <button (click)="toggleArchive(d)">
+              <lucide-icon [img]="d.archived ? icons.ArchiveRestore : icons.Archive" [size]="14"></lucide-icon>
+              {{ d.archived ? ('Désarchiver' | t) : ('Archiver' | t) }}
+            </button>
+            <button (click)="exportDashboard(d)"><lucide-icon [img]="icons.Download" [size]="14"></lucide-icon> {{ 'Exporter la configuration' | t }}</button>
+            <label class="folder-field">
+              <lucide-icon [img]="icons.Folder" [size]="14"></lucide-icon>
+              <input #folderName type="text" list="folder-names" maxlength="40" [placeholder]="'Ranger dans un dossier…' | t"
+                     [attr.aria-label]="'Dossier' | t" [value]="d.folder ?? ''" (keydown.enter)="moveToFolder(d, folderName.value)" />
+              <button type="button" (click)="moveToFolder(d, folderName.value)">OK</button>
+            </label>
+            <button class="danger" (click)="deleteDashboard(d)"><lucide-icon [img]="icons.Trash2" [size]="14"></lucide-icon> {{ 'Supprimer' | t }}</button>
           </div>
         </div>
       </div>
-      <p class="card-desc">{{ d.description }}</p>
+
+      <p class="card-desc">{{ d.description || ('Aucune description.' | t) }}</p>
       <div class="card-footer">
-        <span>◈ {{ d.widgets }} widgets</span>
-        <span>👤 {{ d.access }}</span>
+        <span><lucide-icon [img]="icons.Layers" [size]="12"></lucide-icon> {{ d.widgets | plural: 'widget' }}</span>
+        <span><lucide-icon [img]="icons.Users" [size]="12"></lucide-icon> {{ d.access | t }}</span>
+        <span [title]="'Propriétaire' | t"><lucide-icon [img]="icons.User" [size]="12"></lucide-icon> {{ d.owner | t }}</span>
+        <span *ngIf="d.folder"><lucide-icon [img]="icons.Folder" [size]="12"></lucide-icon> {{ d.folder }}</span>
         <span class="updated">{{ d.updated }}</span>
       </div>
     </div>
@@ -87,6 +144,8 @@
 
   <app-share-modal
     [open]="showShareModal"
+    [access]="dashboardToShare?.access ?? 'Privé'"
+    [currentPeople]="dashboardToShare?.people ?? []"
     [dashboardName]="dashboardToShare?.name || ''"
     (close)="closeShareModal()"
     (save)="onShareSave($event)">

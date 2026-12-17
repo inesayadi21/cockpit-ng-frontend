@@ -1,9 +1,12 @@
+import { TranslatePipe } from '../../services/i18n';
+import { DatePipe } from '@angular/common';
 import { Component } from '@angular/core';
+import { auditLog } from '../../services/audit-log';
 import { LucideAngularModule, Clock, FileText, ShieldCheck, History } from 'lucide-angular';
 
 @Component({
   selector: 'app-settings',
-  imports: [LucideAngularModule],
+  imports: [TranslatePipe, DatePipe, LucideAngularModule],
   templateUrl: './settings.html',
   styleUrl: './settings.css',
 })
@@ -29,10 +32,5 @@ export class Settings {
     '100 000 enregistrements / requête',
   ];
 
-  audit = [
-    { event: 'Partage du tableau de bord', detail: 'Suivi de trésorerie · Organisation · Lecture', author: 'Amine Haddad', date: '14 juil. 2026 09:12' },
-    { event: 'Modification de requête', detail: "Chiffre d'affaires mensuel par client", author: 'Amine Haddad', date: '13 juil. 2026 16:40' },
-    { event: 'Export de données', detail: 'Détail des encours · 5 240 enregistrements', author: 'Karim Jelassi', date: '13 juil. 2026 11:02' },
-    { event: 'Création de tableau de bord', detail: 'Tableau de bord RH', author: 'Amine Haddad', date: '01 juil. 2026 10:00' },
-  ];
+  readonly audit = auditLog;
 }

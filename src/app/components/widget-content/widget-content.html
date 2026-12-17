@@ -1,0 +1,291 @@
+@if (kind() === 'text') {
+  @if (widget().text) {
+    <div class="free-text" [class]="options()?.textSize" [style.text-align]="options()?.textAlign">
+      @for (b of blocks(); track $index) {
+        @if (b.type === 'list') {
+          <ul class="bullets">
+            @for (line of b.lines; track $index) {
+              <li><ng-container [ngTemplateOutlet]="spans" [ngTemplateOutletContext]="{ $implicit: line }" /></li>
+            }
+          </ul>
+        } @else {
+          <p [class.title]="b.type === 'title'">
+            <ng-container [ngTemplateOutlet]="spans" [ngTemplateOutletContext]="{ $implicit: b.lines[0] }" />
+          </p>
+        }
+      }
+    </div>
+  } @else {
+    <p class="free-text">{{ 'Saisissez votre texte dans le panneau de configuration.' | t }}</p>
+  }
+} @else if (!query()) {
+  <p class="empty">{{ 'Aucune source de données associée' | t }}</p>
+} @else if (empty()) {
+  <p class="empty">{{ 'Aucune donnée ne correspond aux filtres actifs' | t }}</p>
+} @else {
+  @switch (kind()) {
+    @case ('kpi') {
+      <div class="kpi">
+        @if (options()?.icon; as icon) {
+          <lucide-icon class="kpi-icon" [name]="icon" [size]="20" [color]="kpiColor() ?? '#2563eb'" />
+        }
+        <div class="kpi-value" [title]="kpi()" [style.color]="kpiColor()">{{ kpi() }}</div>
+        @if (trend(); as t) {
+          @if (options()?.showTrend !== false) {
+            <div class="trend">
+              <span [class.up]="t.value >= 0" [class.down]="t.value < 0">
+                {{ t.value >= 0 ? '▲' : '▼' }} {{ number(t.value < 0 ? -t.value : t.value) }} %
+              </span>
+              {{ t.label }}
+            </div>
+          }
+        }
+        @if (options()?.subtitle; as text) {
+          <div class="trend">{{ text }}</div>
+        }
+      </div>
+    }
+
+    @case ('gauge') {
+      @if (gauge(); as g) {
+        @if (options()?.gaugeShape === 'linear') {
+          <div class="gauge-linear" role="img" [attr.aria-label]="g.percent + ' ' + ('% de l’objectif' | t)">
+            <strong [style.color]="g.color">{{ g.percent }} %</strong>
+            <div><i [style.width.%]="g.arc" [style.background]="g.color"></i></div>
+            <span>{{ short(total()) }} / {{ short(widget().target!) }}</span>
+          </div>
+        } @else {
+        <div class="gauge">
+          <svg viewBox="0 0 120 64" role="img" [attr.aria-label]="g.percent + ' ' + ('% de l’objectif' | t)">
+            <path class="track" d="M10,60 A50,50 0 0 1 110,60" pathLength="100" />
+            <path
+              class="fill"
+              d="M10,60 A50,50 0 0 1 110,60"
+              pathLength="100"
+              [attr.stroke]="g.color"
+              [attr.stroke-dasharray]="g.arc + ' 100'"
+            />
+            <text x="60" y="46" text-anchor="middle" [attr.fill]="g.color">{{ g.percent }} %</text>
+            <text x="60" y="60" text-anchor="middle" class="gauge-value">{{ short(total()) }} / {{ short(widget().target!) }}</text>
+          </svg>
+        </div>
+        }
+      } @else {
+        <p class="empty">{{ 'Définissez un objectif dans la configuration du widget' | t }}</p>
+      }
+    }
+
+    @case ('bar') {
+      @if (horizontal()) {
+        <div class="hbars">
+          @for (p of points(); track p.label) {
+            <span class="hlabel" [title]="p.label">{{ p.label }}</span>
+            <div class="hbar" [title]="p.label + ' : ' + format(p.value)">
+              <i [style.width.%]="(p.value / max()) * 100" [style.background]="color()"></i>
+              @if (options()?.showValues) {
+                <small>{{ number(p.value) }}</small>
+              }
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="chart">
+          <div class="axis">
+            @for (t of ticks(); track $index) {
+              <span>{{ t }}</span>
+            }
+          </div>
+          <div class="plot">
+            @for (label of labels(); track label; let i = $index) {
+              <div class="cluster">
+                @for (s of seriesList(); track s.name) {
+                  <div class="col" [title]="(s.name ? s.name + ' · ' : '') + label + ' : ' + format(s.points[i].value)">
+                    @if (options()?.showValues) {
+                      <small>{{ number(s.points[i].value) }}</small>
+                    }
+                    <i [style.height.%]="(s.points[i].value / max()) * 100" [style.background]="s.color"></i>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          <div class="labels">
+            @for (label of labels(); track label) {
+              <span [title]="label">{{ label }}</span>
+            }
+          </div>
+        </div>
+      }
+    }
+
+    @case ('stacked') {
+      <div class="with-legend" [class.legend-top]="options()?.legendPosition === 'top'">
+        <div class="chart">
+          <div class="axis">
+            @for (t of stacks().ticks; track $index) {
+              <span>{{ t }}</span>
+            }
+          </div>
+          <div class="plot">
+            @for (b of stacks().bars; track b.label) {
+              <div class="col">
+                <div class="stack" [style.height.%]="b.height">
+                  @for (part of b.parts; track $index; let i = $index) {
+                    <i
+                      [style.height.%]="part.size"
+                      [style.background]="colors[i % colors.length]"
+                      [title]="b.label + ' · ' + matrix().series[i] + ' : ' + format(part.value)"
+                    ></i>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+          <div class="labels">
+            @for (b of stacks().bars; track b.label) {
+              <span [title]="b.label">{{ b.label }}</span>
+            }
+          </div>
+        </div>
+        @if (options()?.showLegend !== false) {
+          <ng-container [ngTemplateOutlet]="legend" />
+        }
+      </div>
+    }
+
+    @case ('line') {
+      <div class="chart line">
+        <div class="axis">
+          @for (t of ticks(); track $index) {
+            <span>{{ t }}</span>
+          }
+        </div>
+        <div class="plot">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            @for (l of lines(); track l.name) {
+              @if (options()?.showArea !== false) {
+                <path [attr.d]="l.area" [attr.fill]="l.color" opacity="0.1" />
+              }
+              <path
+                [attr.d]="l.path"
+                [attr.stroke]="l.color"
+                fill="none"
+                stroke-width="2"
+                vector-effect="non-scaling-stroke"
+              />
+            }
+          </svg>
+          @for (l of lines(); track l.name) {
+            @for (d of l.dots; track d.label) {
+              <b
+                [style.left.%]="d.x"
+                [style.top.%]="d.y"
+                [style.background]="options()?.showPoints === false ? 'transparent' : l.color"
+                [title]="(l.name ? l.name + ' · ' : '') + d.label + ' : ' + format(d.value)"
+              >
+                @if (options()?.showValues) {
+                  <small>{{ number(d.value) }}</small>
+                }
+              </b>
+            }
+          }
+        </div>
+        <div class="labels">
+          @for (d of shownLabels(); track $index) {
+            <span [style.left.%]="d.x" [style.max-width.%]="labelWidth()" [title]="d.label">{{ d.label }}</span>
+          }
+        </div>
+      </div>
+    }
+
+    @case ('heatmap') {
+      <div
+        class="heat"
+        [style.grid-template-columns]="
+          'minmax(40px, auto) repeat(' + matrix().series.length + ', minmax(0, 1fr))'
+        "
+      >
+        <span></span>
+        @for (s of matrix().series; track s) {
+          <span class="head" [title]="s">{{ s }}</span>
+        }
+        @for (l of matrix().labels; track l; let i = $index) {
+          <span>{{ l }}</span>
+          @for (v of matrix().values[i]; track $index; let j = $index) {
+            <i
+              [style.background]="heatColor(v)"
+              [class.dark]="v / heatMax() > (options()?.palette === 'coldhot' ? 0.8 : 0.5)"
+              [title]="l + ' · ' + matrix().series[j] + ' : ' + format(v)"
+              >{{ options()?.showValues && v ? number(v) : '' }}</i
+            >
+          }
+        }
+      </div>
+    }
+
+    @case ('table') {
+      <app-data-grid
+        [table]="table()"
+        [showTotals]="!!options()?.showTotals"
+        [rules]="options()?.rules ?? []"
+        [clickable]="clickableRows()"
+        [storageKey]="gridKey()"
+        [subtotalBy]="options()?.subtotalBy ?? ''"
+        [detailButton]="!!options()?.detailButton"
+        [openButton]="!!options()?.openButton && !!widget().navigateTo"
+        (rowAction)="rowAction.emit($event)"
+        (rowClick)="rowClick.emit($event)"
+      />
+    }
+
+    @default {
+      <!-- pie et donut -->
+      <div class="pie-wrap">
+        <div #pie class="pie" [class.active]="clickableRows()" (click)="isolateSlice($event, pie)" [style.background]="gradient()">
+          @if (kind() === 'donut') {
+            <span [title]="format(shownTotal())">{{ options()?.centerText || (options()?.showTotal ? short(shownTotal()) : '') }}</span>
+          }
+        </div>
+        @if (options()?.showLegend !== false) {
+          <ul>
+            @for (s of slices(); track s.label) {
+              <li [title]="s.label + ' : ' + format(s.value)">
+                <button type="button" [class.off]="s.hidden" [attr.aria-pressed]="!s.hidden"
+                        (click)="toggleCategory(s.label); $event.stopPropagation()">
+                  <i [style.background]="s.color"></i>
+                  <span>{{ s.label }}</span>
+                  <strong>{{ s.hidden ? '—' : options()?.showValues ? number(s.value) : s.percent + ' %' }}</strong>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    }
+  }
+}
+
+@if (multi() && options()?.showLegend !== false && query() && !empty()) {
+  <div class="multi-legend" [class.legend-top]="options()?.legendPosition === 'top'"><ng-container [ngTemplateOutlet]="legend" /></div>
+}
+
+<ng-template #legend>
+  <div class="legend-line">
+    @for (s of matrix().series; track s; let i = $index) {
+      <button type="button" [class.off]="hidden().includes(s)" [attr.aria-pressed]="!hidden().includes(s)"
+              [title]="'Afficher ou masquer' | t" (click)="toggleCategory(s); $event.stopPropagation()">
+        <i [style.background]="colors[i % colors.length]"></i>{{ s }}
+      </button>
+    }
+  </div>
+</ng-template>
+
+<ng-template #spans let-line>
+  @for (s of line; track $index) {
+    @if (s.href) {
+      <a [href]="s.href" target="_blank" rel="noopener noreferrer" (click)="$event.stopPropagation()">{{ s.text }}</a>
+    } @else {
+      <span [style.font-weight]="s.bold ? 600 : null" [style.font-style]="s.italic ? 'italic' : null" [style.color]="s.color">{{ s.text }}</span>
+    }
+  }
+</ng-template>

@@ -1,48 +1,82 @@
+import { t } from './i18n';
 import { Injectable, signal } from '@angular/core';
-
-export interface DataQuery {
-  id: number;
-  name: string;
-  description: string;
-  sources: string[];
-  shared: boolean;
-  widgets: number;
-  modified: string;
-  transformations?: number; // badge ✨ (nombre de transformations)
-}
+import { DataQuery } from '../models/query';
+import { audit } from './audit-log';
+import { LIMITS } from './limits';
+import { DEMO_QUERIES } from './demo-data';
 
 @Injectable({ providedIn: 'root' })
 export class QueryStore {
-  readonly queries = signal<DataQuery[]>([
-    { id: 1, name: "Chiffre d'affaires mensuel par client", description: 'CA TTC agrégé par mois, exercice en cours, factures validées.', sources: ['Factures'], shared: true, widgets: 4, modified: '10 juil. 2026' },
-    { id: 2, name: 'Encours clients', description: 'Encours par client, trié par montant décroissant.', sources: ['Clients'], shared: false, widgets: 2, modified: '08 juil. 2026' },
-    { id: 3, name: 'Répartition CA par secteur', description: "Part du CA par secteur d'activité client.", sources: ['Clients'], shared: true, widgets: 3, modified: '11 juil. 2026' },
-    { id: 4, name: 'Activité par praticien', description: 'Nombre de rendez-vous et CA par praticien.', sources: ['Rendez-vous'], shared: true, widgets: 1, modified: '05 juil. 2026' },
-    { id: 5, name: 'CA & encaissements par client', description: 'Vision consolidée des factures, profils clients et encaissements.', sources: ['Factures', 'Clients', 'Paiements'], shared: true, widgets: 0, modified: '14 juil. 2026', transformations: 2 },
-  ]);
+  private readonly STORAGE_KEY = 'cockpitng.queries.v1';
 
-  private today(): string {
-    return new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
+  readonly queries = signal<DataQuery[]>(this.load());
+
+  find(id: string | undefined): DataQuery | undefined {
+    return this.queries().find((q) => q.id === id);
   }
 
-  private nextId(): number {
-    return Math.max(0, ...this.queries().map((q) => q.id)) + 1;
+  /** Vrai si l'utilisateur a atteint son nombre maximum de requêtes personnelles. */
+  isFull(): boolean {
+    return this.queries().filter((q) => !q.shared).length >= LIMITS.queries;
   }
 
-  add(query: Omit<DataQuery, 'id' | 'widgets' | 'modified'>): void {
-    this.queries.update((l) => [{ ...query, id: this.nextId(), widgets: 0, modified: this.today() }, ...l]);
+  add(query: Omit<DataQuery, 'id' | 'updatedAt'>): void {
+    audit('Création de requête', query.name);
+    this.save([{ ...query, id: this.newId(), updatedAt: new Date().toISOString() }, ...this.queries()]);
   }
 
-  duplicate(id: number): void {
-    const src = this.queries().find((q) => q.id === id);
+  /** Garde le même identifiant : les widgets qui utilisent la requête suivent la modification. */
+  update(id: string, query: Omit<DataQuery, 'id' | 'updatedAt'>): void {
+    audit('Modification de requête', query.name);
+    this.save(
+      this.queries().map((q) =>
+        q.id === id ? { ...query, id, updatedAt: new Date().toISOString() } : q,
+      ),
+    );
+  }
+
+  /** Ajoute une requête importée ; renvoie l'identifiant à utiliser (le sien, sauf s'il est déjà pris). */
+  adopt(query: DataQuery): string {
+    const content = (q: DataQuery) => JSON.stringify({ ...q, updatedAt: '' });
+    const twin = this.find(query.id);
+    if (twin && content(twin) === content(query)) return query.id;
+    const id = twin ? this.newId() : query.id;
+    this.save([{ ...query, id }, ...this.queries()]);
+    return id;
+  }
+
+  duplicate(id: string): void {
+    const src = this.find(id);
     if (!src) return;
-    this.queries.update((l) => [
-      { ...src, id: this.nextId(), name: src.name + ' (copie)', widgets: 0, modified: this.today() },
-      ...l,
-    ]);
+    this.add({ ...structuredClone(src), name: src.name + ' ' + t('(copie)') });
   }
 
-  remove(id: number): void {
-    this.queries.update((l) => l.filter((q) => q.id !== id));
+  remove(id: string): void {
+    const query = this.find(id);
+    if (query) audit('Suppression de requête', query.name);
+    this.save(this.queries().filter((q) => q.id !== id));
+  }
+
+  private newId(): string {
+    return 'q-' + crypto.randomUUID();
+  }
+
+  private load(): DataQuery[] {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.STORAGE_KEY) ?? 'null');
+      if (Array.isArray(saved)) return saved;
+    } catch {
+      /* stockage indisponible ou corrompu : on garde les requêtes de démonstration */
+    }
+    return DEMO_QUERIES;
+  }
+
+  private save(list: DataQuery[]): void {
+    this.queries.set(list);
+    try {
+      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(list));
+    } catch {
+      /* ignore */
+    }
   }
 }

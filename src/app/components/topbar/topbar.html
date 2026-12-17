@@ -1,13 +1,63 @@
 <header class="topbar">
   <div class="search">
     <lucide-icon class="search-icon" [img]="SearchIcon" [size]="16"></lucide-icon>
-    <input type="text" placeholder="Rechercher un tableau de bord, une requête" />
+    <input type="search" [placeholder]="'Rechercher un tableau de bord, une requête' | t"
+           [attr.aria-label]="'Rechercher un tableau de bord, une requête' | t"
+           [value]="search()" (input)="search.set($any($event.target).value)" />
+    @if (results(); as r) {
+      <div class="backdrop" (click)="close()"></div>
+      <div class="panel results">
+        @if (r.dashboards.length) {
+          <div class="panel-title">{{ 'Tableaux de bord' | t }}</div>
+          @for (d of r.dashboards; track d.id) {
+            <a [routerLink]="['/dashboard', d.id]" (click)="close()">{{ d.name }}</a>
+          }
+        }
+        @if (r.queries.length) {
+          <div class="panel-title">{{ 'Requêtes' | t }}</div>
+          @for (q of r.queries; track q.id) {
+            <a routerLink="/requetes" [queryParams]="{ requete: q.id }" (click)="close()">{{ q.name }}</a>
+          }
+        }
+        @if (!r.dashboards.length && !r.queries.length) {
+          <p>{{ 'Aucun résultat pour cette recherche.' | t }}</p>
+        }
+      </div>
+    }
   </div>
   <div class="actions">
-    <button type="button" aria-label="Aide"><lucide-icon [img]="HelpIcon" [size]="20"></lucide-icon></button>
-    <button type="button" class="bell" aria-label="Notifications">
-      <lucide-icon [img]="BellIcon" [size]="20"></lucide-icon>
-      <span class="dot"></span>
-    </button>
+    <select class="language" aria-label="Langue / Language / اللغة" (change)="setLanguage($any($event.target).value)">
+      @for (l of languages; track l.id) {
+        <option [value]="l.id" [lang]="l.id" [selected]="l.id === language">{{ l.label }}</option>
+      }
+    </select>
+    <div class="help">
+      <button type="button" [attr.aria-label]="'Aide' | t" [attr.aria-expanded]="help()" (click)="help.set(!help())">
+        <lucide-icon [img]="HelpIcon" [size]="20"></lucide-icon>
+      </button>
+      @if (help()) {
+        <div class="backdrop" (click)="close()"></div>
+        <div class="panel">
+          <div class="panel-title">{{ 'Pour commencer' | t }}</div>
+          <ol>
+            <li>{{ 'Dans « Requêtes », choisissez les données à analyser.' | t }}</li>
+            <li>{{ 'Créez un tableau de bord et glissez-y des widgets.' | t }}</li>
+            <li>{{ 'Associez une requête à chaque widget, puis publiez.' | t }}</li>
+          </ol>
+        </div>
+      }
+    </div>
+    <div class="help">
+      <button type="button" class="bell" [attr.aria-label]="'Notifications' | t" [attr.aria-expanded]="bell()" (click)="bell.set(!bell())">
+        <lucide-icon [img]="BellIcon" [size]="20"></lucide-icon>
+      </button>
+      @if (bell()) {
+        <div class="backdrop" (click)="close()"></div>
+        <div class="panel">
+          <div class="panel-title">{{ 'Notifications' | t }}</div>
+          <p>{{ 'Aucune notification.' | t }}</p>
+        </div>
+      }
+    </div>
   </div>
 </header>

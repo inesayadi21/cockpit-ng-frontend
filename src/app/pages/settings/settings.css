@@ -28,7 +28,7 @@ li::before { content: '• '; }
 .audit h3 { padding: 14px 16px; margin: 0; }
 table { width: 100%; border-collapse: collapse; }
 th {
-  text-align: left; padding: 10px 16px; font-size: 11px; font-weight: 600;
+  text-align: start; padding: 10px 16px; font-size: 11px; font-weight: 600;
   letter-spacing: .04em; text-transform: uppercase; color: #8a9099;
   background: #f6f7f9; border-top: 1px solid #e3e6ea;
 }
@@ -39,3 +39,5 @@ td { padding: 12px 16px; font-size: 13px; border-top: 1px solid #e3e6ea; }
   .grid { grid-template-columns: 1fr; }
   .page { padding: 24px 24px 40px; }
 }
+.audit .note { margin: 0; padding: 0 16px 12px; }
+.audit .scroll { max-height: 420px; overflow: auto; }

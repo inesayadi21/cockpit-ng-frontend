@@ -175,3 +175,7 @@
   font-weight: 500;
   cursor: pointer;
 }
+.owner { font-size: 12px; color: #6b7280; }
+.add-person { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid #cfd4da; border-radius: 6px; font-size: 13px; }
+.btn-secondary:disabled { opacity: 0.5; cursor: default; }
+@media (pointer: coarse) { .add-person { height: 44px; } }

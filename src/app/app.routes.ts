@@ -1,13 +1,11 @@
 import { Routes } from '@angular/router';
 import { DashboardHome } from './pages/dashboard-home/dashboard-home';
-import { DashboardEditor } from './pages/dashboard-editor/dashboard-editor';
-import { DashboardViewer } from './pages/dashboard-viewer/dashboard-viewer'; // 👈 ajoute
-import { Settings } from './pages/settings/settings';
-import { Queries } from './pages/queries/queries';
+
+// Chaque page est téléchargée à sa première ouverture : le démarrage reste rapide.
 export const routes: Routes = [
-  { path: 'parametres', component: Settings },
+  { path: 'parametres', loadComponent: () => import('./pages/settings/settings').then((m) => m.Settings) },
   { path: '', component: DashboardHome },
-  { path: 'dashboard/:id', component: DashboardViewer }, // 👈 ajoute (avant la route /edit)
-  { path: 'dashboard/:id/edit', component: DashboardEditor },
-  { path: 'requetes', component: Queries },
+  { path: 'dashboard/:id', loadComponent: () => import('./pages/dashboard-viewer/dashboard-viewer').then((m) => m.DashboardViewer) },
+  { path: 'dashboard/:id/edit', loadComponent: () => import('./pages/dashboard-editor/dashboard-editor').then((m) => m.DashboardEditor) },
+  { path: 'requetes', loadComponent: () => import('./pages/queries/queries').then((m) => m.Queries) },
 ];

@@ -25,9 +25,17 @@ import {
   Trash2,
   Filter,
   RotateCcw,
+  Undo2,
+  Redo2,
   RefreshCw, // 👈 ajoute
   Monitor,   // 👈 ajoute
   X,         // 👈 ajoute
+  CalendarDays,
+  Percent,
+  ShoppingCart,
+  Stethoscope,
+  Users,
+  Wallet,
 } from 'lucide-angular';
 
 export const appConfig: ApplicationConfig = {
@@ -58,9 +66,18 @@ export const appConfig: ApplicationConfig = {
         Trash2,
         Filter,
         RotateCcw,
+        Undo2,
+        Redo2,
          RefreshCw, // 👈 ajoute
         Monitor,   // 👈 ajoute
         X,         // 👈 ajoute
+        // Icônes proposées pour les indicateurs (KPI)
+        CalendarDays,
+        Percent,
+        ShoppingCart,
+        Stethoscope,
+        Users,
+        Wallet,
       })
     ),
   ],

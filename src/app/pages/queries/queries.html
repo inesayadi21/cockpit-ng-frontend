@@ -1,17 +1,17 @@
 <div class="page">
   <div class="head">
     <div>
-      <h1>Requêtes de données</h1>
-      <p class="subtitle">Composez des jeux de données à partir d'une ou plusieurs sources métier.</p>
+      <h1>{{ 'Requêtes de données' | t }}</h1>
+      <p class="subtitle">{{ 'Composez des jeux de données à partir d\'une ou plusieurs sources métier.' | t }}</p>
     </div>
-    <button class="btn-primary" type="button" (click)="wizardOpen.set(true)">
-      <lucide-icon [img]="PlusIcon" [size]="16"></lucide-icon> Nouvelle requête
+    <button class="btn-primary" type="button" (click)="create()">
+      <lucide-icon [img]="PlusIcon" [size]="16"></lucide-icon> {{ 'Nouvelle requête' | t }}
     </button>
   </div>
 
   <div class="search">
     <lucide-icon class="search-icon" [img]="SearchIcon" [size]="16"></lucide-icon>
-    <input #box type="text" placeholder="Rechercher par nom, description ou source..."
+    <input #box type="search" [value]="search()" [placeholder]="'Rechercher par nom, description ou source...' | t"
            (input)="search.set(box.value)" />
   </div>
 
@@ -19,7 +19,7 @@
     <table>
       <thead>
         <tr>
-          <th>Nom</th><th>Sources</th><th>Visibilité</th><th>Utilisée par</th><th>Modifiée</th><th></th>
+          <th>{{ 'Nom' | t }}</th><th>{{ 'Sources' | t }}</th><th>{{ 'Visibilité' | t }}</th><th>{{ 'Utilisée par' | t }}</th><th>{{ 'Modifiée' | t }}</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -42,21 +42,39 @@
             </td>
             <td>
               @if (q.shared) {
-                <span class="vis shared"><lucide-icon [img]="ShareIcon" [size]="12"></lucide-icon> Partagée</span>
+                <span class="vis shared"><lucide-icon [img]="ShareIcon" [size]="12"></lucide-icon> {{ 'Partagée' | t }}</span>
               } @else {
-                <span class="vis private"><lucide-icon [img]="LockIcon" [size]="12"></lucide-icon> Personnelle</span>
+                <span class="vis private"><lucide-icon [img]="LockIcon" [size]="12"></lucide-icon> {{ 'Personnelle' | t }}</span>
               }
             </td>
-            <td class="muted">{{ q.widgets }} widget(s)</td>
+            <td class="muted">
+              @if (q.widgets) {
+                <button type="button" class="usage" [attr.aria-expanded]="opened() === q.id"
+                        (click)="opened.set(opened() === q.id ? '' : q.id)">
+                  {{ q.widgets | plural: 'widget' }} {{ opened() === q.id ? '▴' : '▾' }}
+                </button>
+              } @else { {{ 'Aucun widget' | t }} }
+            </td>
             <td class="date">{{ q.modified }}</td>
             <td class="actions">
-              <button type="button" title="Modifier" aria-label="Modifier"><lucide-icon [img]="EditIcon" [size]="16"></lucide-icon></button>
-              <button type="button" title="Dupliquer" aria-label="Dupliquer" (click)="duplicate(q)"><lucide-icon [img]="CopyIcon" [size]="16"></lucide-icon></button>
-              <button type="button" title="Supprimer" aria-label="Supprimer" class="danger" (click)="remove(q)"><lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon></button>
+              <button type="button" [title]="'Modifier' | t" [attr.aria-label]="'Modifier' | t" (click)="edit(q)"><lucide-icon [img]="EditIcon" [size]="16"></lucide-icon></button>
+              <button type="button" [title]="'Dupliquer' | t" [attr.aria-label]="'Dupliquer' | t" (click)="duplicate(q)"><lucide-icon [img]="CopyIcon" [size]="16"></lucide-icon></button>
+              <button type="button" [title]="'Supprimer' | t" [attr.aria-label]="'Supprimer' | t" class="danger" (click)="remove(q)"><lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon></button>
             </td>
           </tr>
+          @if (opened() === q.id) {
+            <tr class="usages">
+              <td colspan="6">
+                <ul>
+                  @for (d of q.usages; track d.id) {
+                    <li><a [routerLink]="['/dashboard', d.id]">{{ d.name }}</a> : {{ d.widgets.join(', ') }}</li>
+                  }
+                </ul>
+              </td>
+            </tr>
+          }
         } @empty {
-          <tr><td colspan="6" class="empty">Aucune requête ne correspond à votre recherche.</td></tr>
+          <tr><td colspan="6" class="empty">{{ 'Aucune requête ne correspond à votre recherche.' | t }}</td></tr>
         }
       </tbody>
     </table>
@@ -64,5 +82,5 @@
 </div>
 
 @if (wizardOpen()) {
-  <app-query-wizard (closed)="wizardOpen.set(false)" />
+  <app-query-wizard [query]="editing()?.query" [widgets]="editing()?.widgets ?? 0" (closed)="wizardOpen.set(false)" />
 }
