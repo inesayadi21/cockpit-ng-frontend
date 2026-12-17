@@ -1,5 +1,12 @@
 # CockpitNgFrontend
 
+Ce dépôt contient les deux parties de CockpitNG :
+- **le front Angular**, à la racine (`src/`) : `npm start` pour l'utiliser sans serveur, sur http://localhost:4200 ;
+- **le serveur de démonstration**, dans `backend/` (Spring Boot, Java 25) : voir [backend/README.md](backend/README.md).
+
+Pour tout lancer avec le serveur : `cd backend && ./mvnw spring-boot:run` dans un premier terminal, puis
+`npm run start:api` à la racine dans un second, et ouvrir http://localhost:4201.
+
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.19.
 
 ## Development server
@@ -81,7 +88,7 @@ demo-data.ts  →  query-engine.ts  →  widget-content  →  visionneuse / édi
   dans une page, `t('Enregistrer')` dans le code. `npm run i18n` liste les textes sans traduction.
 - `services/audit-log.ts` : journal des actions (création, partage, export…), affiché dans Paramètres. Il est gardé dans
   le navigateur : à envoyer au backend pour qu'il ait valeur de preuve.
-- `services/api.ts` : lien avec le backend (dossier séparé `cockpit-ng-backend`). `npm start` = sans serveur, tout reste
+- `services/api.ts` : lien avec le backend (dossier `backend/` de ce dépôt). `npm start` = sans serveur, tout reste
   dans le navigateur ; `npm run start:api` = avec serveur (port 4201). Les écritures partent une par une, dans l'ordre ;
   un refus affiche un bandeau, et un tableau de bord non enregistré redevient un brouillon.
 - `services/theme.ts` et `styles.css` : mode clair ou sombre. Chaque couleur est une variable `--c-…` qui contient les deux

@@ -1,0 +1,543 @@
+{
+ "dashboards": [
+  {
+   "id": "1",
+   "name": "Tableau de bord RH",
+   "description": "Effectifs, absences et masse salariale.",
+   "access": "Privé",
+   "owner": "Vous",
+   "tags": [
+    "RH"
+   ],
+   "favorite": false,
+   "archived": false,
+   "shared": false,
+   "color": "#7c3aed",
+   "updatedDaysAgo": 7,
+   "createdDaysAgo": 19,
+   "config": {
+    "id": "1",
+    "name": "Tableau de bord RH",
+    "status": "Brouillon",
+    "columns": 12,
+    "density": "compact",
+    "refreshSeconds": 0,
+    "filters": [],
+    "widgets": [
+     {
+      "id": "w1",
+      "kind": "kpi",
+      "title": "Effectif total",
+      "queryId": "q-encours",
+      "kpiFormat": "integer",
+      "col": 1,
+      "row": 1,
+      "width": 3,
+      "height": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "2",
+   "name": "Suivi de trésorerie",
+   "description": "Vue consolidée du CA, des encours et du recouvrement.",
+   "access": "Organisation",
+   "owner": "Vous",
+   "tags": [
+    "Finance",
+    "Trésorerie"
+   ],
+   "favorite": true,
+   "archived": false,
+   "shared": false,
+   "color": "#2563eb",
+   "updatedDaysAgo": 8,
+   "createdDaysAgo": 49,
+   "config": {
+    "id": "2",
+    "name": "Suivi de trésorerie",
+    "status": "Publié",
+    "columns": 12,
+    "density": "compact",
+    "refreshSeconds": 60,
+    "filters": [
+     {
+      "id": "periode",
+      "label": "Période",
+      "type": "select",
+      "fieldId": "f-date",
+      "options": [
+       "Mois en cours",
+       "Trimestre précédent",
+       "Exercice N",
+       "Exercice N-1"
+      ],
+      "valueMap": {
+       "Mois en cours": [
+        "2026-07-01",
+        "2026-07-31"
+       ],
+       "Trimestre précédent": [
+        "2026-04-01",
+        "2026-06-30"
+       ],
+       "Exercice N": [
+        "2026-01-01",
+        "2026-12-31"
+       ],
+       "Exercice N-1": [
+        "2025-01-01",
+        "2025-12-31"
+       ]
+      },
+      "value": "Exercice N"
+     },
+     {
+      "id": "entite",
+      "label": "Entité",
+      "type": "select",
+      "fieldId": "c-region",
+      "options": [
+       "Toutes",
+       "Siège Tunis",
+       "Agence Sousse",
+       "Agence Sfax"
+      ],
+      "valueMap": {
+       "Siège Tunis": "Tunis",
+       "Agence Sousse": "Sousse",
+       "Agence Sfax": "Sfax"
+      },
+      "value": "Toutes"
+     },
+     {
+      "id": "statut",
+      "label": "Statut",
+      "type": "multiselect",
+      "fieldId": "f-statut",
+      "options": [
+       "Validée",
+       "En attente",
+       "Annulée"
+      ],
+      "value": [
+       "Validée"
+      ]
+     }
+    ],
+    "widgets": [
+     {
+      "id": "w1",
+      "kind": "kpi",
+      "title": "Chiffre d'affaires (mois)",
+      "queryId": "q-ca-mensuel",
+      "kpiFormat": "amount",
+      "col": 1,
+      "row": 1,
+      "width": 3,
+      "height": 3
+     },
+     {
+      "id": "w2",
+      "kind": "kpi",
+      "title": "Taux de recouvrement",
+      "queryId": "q-encours",
+      "kpiFormat": "percent",
+      "target": 200000,
+      "col": 4,
+      "row": 1,
+      "width": 3,
+      "height": 3
+     },
+     {
+      "id": "w3",
+      "kind": "gauge",
+      "title": "Atteinte de l'objectif",
+      "queryId": "q-ca-mensuel",
+      "target": 1770000,
+      "col": 7,
+      "row": 1,
+      "width": 3,
+      "height": 3
+     },
+     {
+      "id": "w4",
+      "kind": "kpi",
+      "title": "Encours total",
+      "queryId": "q-encours",
+      "kpiFormat": "amount",
+      "col": 10,
+      "row": 1,
+      "width": 3,
+      "height": 3
+     },
+     {
+      "id": "w5",
+      "kind": "line",
+      "title": "Évolution du CA mensuel",
+      "queryId": "q-ca-mensuel",
+      "col": 1,
+      "row": 4,
+      "width": 8,
+      "height": 5
+     },
+     {
+      "id": "w6",
+      "kind": "donut",
+      "title": "Répartition CA par secteur",
+      "queryId": "q-repartition",
+      "col": 9,
+      "row": 4,
+      "width": 4,
+      "height": 5
+     },
+     {
+      "id": "w7",
+      "kind": "bar",
+      "title": "Encours par client",
+      "queryId": "q-encours",
+      "col": 1,
+      "row": 9,
+      "width": 5,
+      "height": 6
+     },
+     {
+      "id": "w8",
+      "kind": "table",
+      "title": "Détail des encours",
+      "queryId": "q-encours",
+      "col": 6,
+      "row": 9,
+      "width": 7,
+      "height": 6
+     }
+    ]
+   }
+  },
+  {
+   "id": "3",
+   "name": "Suivi des ventes",
+   "description": "Performance commerciale par région et par secteur.",
+   "access": "Groupe",
+   "owner": "Vous",
+   "tags": [
+    "Ventes"
+   ],
+   "favorite": false,
+   "archived": false,
+   "shared": false,
+   "color": "#16a34a",
+   "updatedDaysAgo": 11,
+   "createdDaysAgo": 40,
+   "config": {
+    "id": "3",
+    "name": "Suivi des ventes",
+    "status": "Publié",
+    "columns": 12,
+    "density": "normal",
+    "refreshSeconds": 300,
+    "filters": [
+     {
+      "id": "periode",
+      "label": "Période",
+      "type": "select",
+      "fieldId": "f-date",
+      "options": [
+       "Mois en cours",
+       "Trimestre en cours",
+       "Année"
+      ],
+      "valueMap": {
+       "Mois en cours": [
+        "2026-07-01",
+        "2026-07-31"
+       ],
+       "Trimestre en cours": [
+        "2026-07-01",
+        "2026-09-30"
+       ],
+       "Année": [
+        "2026-01-01",
+        "2026-12-31"
+       ]
+      },
+      "value": "Trimestre en cours"
+     }
+    ],
+    "widgets": [
+     {
+      "id": "w1",
+      "kind": "kpi",
+      "title": "CA cumulé",
+      "queryId": "q-ca-mensuel",
+      "kpiFormat": "amount",
+      "col": 1,
+      "row": 1,
+      "width": 4,
+      "height": 3
+     },
+     {
+      "id": "w2",
+      "kind": "bar",
+      "title": "CA par mois",
+      "queryId": "q-ca-mensuel",
+      "col": 1,
+      "row": 4,
+      "width": 8,
+      "height": 6
+     },
+     {
+      "id": "w3",
+      "kind": "pie",
+      "title": "Répartition par secteur",
+      "queryId": "q-repartition",
+      "col": 9,
+      "row": 1,
+      "width": 4,
+      "height": 9
+     }
+    ]
+   }
+  },
+  {
+   "id": "4",
+   "name": "Activité cabinet dentaire",
+   "description": "Activité des praticiens et chiffre d'affaires HealthPilot.",
+   "access": "Utilisateurs désignés",
+   "owner": "Dr. Trabelsi",
+   "tags": [
+    "Santé"
+   ],
+   "favorite": true,
+   "archived": false,
+   "shared": true,
+   "color": "#d97706",
+   "updatedDaysAgo": 9,
+   "createdDaysAgo": 61,
+   "config": {
+    "id": "4",
+    "name": "Activité cabinet dentaire",
+    "status": "Publié",
+    "columns": 12,
+    "density": "compact",
+    "refreshSeconds": 30,
+    "filters": [
+     {
+      "id": "praticien",
+      "label": "Praticien",
+      "type": "select",
+      "fieldId": "r-praticien",
+      "options": [
+       "Tous",
+       "Dr. Ben Ali",
+       "Dr. Trabelsi",
+       "Dr. Gharbi",
+       "Dr. Mansour"
+      ],
+      "value": "Tous"
+     }
+    ],
+    "widgets": [
+     {
+      "id": "w1",
+      "kind": "kpi",
+      "title": "RDV du jour",
+      "queryId": "q-activite-praticien",
+      "kpiFormat": "integer",
+      "col": 1,
+      "row": 1,
+      "width": 3,
+      "height": 3
+     },
+     {
+      "id": "w2",
+      "kind": "bar",
+      "title": "CA par praticien",
+      "queryId": "q-activite-praticien",
+      "col": 4,
+      "row": 1,
+      "width": 9,
+      "height": 6
+     },
+     {
+      "id": "w3",
+      "kind": "table",
+      "title": "Détail activité",
+      "queryId": "q-activite-praticien",
+      "col": 1,
+      "row": 7,
+      "width": 12,
+      "height": 6
+     }
+    ]
+   }
+  }
+ ],
+ "queries": [
+  {
+   "id": "q-ca-mensuel",
+   "name": "Chiffre d'affaires mensuel par client",
+   "description": "CA TTC agrégé par mois, exercice en cours, factures validées.",
+   "shared": true,
+   "sourceIds": [
+    "src-factures"
+   ],
+   "joins": [],
+   "transformations": [],
+   "selectedFieldIds": [
+    "f-mois",
+    "f-client",
+    "f-montant"
+   ],
+   "conditions": [
+    {
+     "id": "cd1",
+     "fieldId": "f-statut",
+     "operator": "eq",
+     "value": "Validée",
+     "logical": "AND"
+    }
+   ],
+   "groupByFieldIds": [
+    "f-mois"
+   ],
+   "aggregation": "sum",
+   "aggregationFieldId": "f-montant",
+   "sort": {
+    "fieldId": "f-mois",
+    "direction": "asc"
+   },
+   "rowLimit": 1000
+  },
+  {
+   "id": "q-encours",
+   "name": "Encours clients",
+   "description": "Encours par client, trié par montant décroissant.",
+   "shared": false,
+   "sourceIds": [
+    "src-clients"
+   ],
+   "joins": [],
+   "transformations": [],
+   "selectedFieldIds": [
+    "c-nom",
+    "c-region",
+    "c-encours"
+   ],
+   "conditions": [],
+   "groupByFieldIds": [],
+   "aggregation": "none",
+   "sort": {
+    "fieldId": "c-encours",
+    "direction": "desc"
+   },
+   "rowLimit": 100
+  },
+  {
+   "id": "q-repartition",
+   "name": "Répartition CA par secteur",
+   "description": "Part du CA par secteur d’activité client.",
+   "shared": true,
+   "sourceIds": [
+    "src-clients"
+   ],
+   "joins": [],
+   "transformations": [],
+   "selectedFieldIds": [
+    "c-secteur",
+    "c-ca"
+   ],
+   "conditions": [],
+   "groupByFieldIds": [
+    "c-secteur"
+   ],
+   "aggregation": "sum",
+   "aggregationFieldId": "c-ca",
+   "rowLimit": 20
+  },
+  {
+   "id": "q-activite-praticien",
+   "name": "Activité par praticien",
+   "description": "Nombre de rendez-vous et CA par praticien.",
+   "shared": true,
+   "sourceIds": [
+    "src-rdv"
+   ],
+   "joins": [],
+   "transformations": [],
+   "selectedFieldIds": [
+    "r-praticien",
+    "r-montant"
+   ],
+   "conditions": [],
+   "groupByFieldIds": [
+    "r-praticien"
+   ],
+   "aggregation": "sum",
+   "aggregationFieldId": "r-montant",
+   "rowLimit": 50
+  },
+  {
+   "id": "q-ca-encaissements",
+   "name": "CA & encaissements par client",
+   "description": "Vision consolidée des factures, profils clients et encaissements.",
+   "shared": true,
+   "sourceIds": [
+    "src-factures",
+    "src-clients",
+    "src-paiements"
+   ],
+   "joins": [
+    {
+     "id": "join-1",
+     "leftSourceId": "src-factures",
+     "leftFieldId": "f-client-id",
+     "type": "left",
+     "rightSourceId": "src-clients",
+     "rightFieldId": "c-id"
+    },
+    {
+     "id": "join-2",
+     "leftSourceId": "src-factures",
+     "leftFieldId": "f-num",
+     "type": "left",
+     "rightSourceId": "src-paiements",
+     "rightFieldId": "p-facture-id"
+    }
+   ],
+   "selectedFieldIds": [
+    "f-client",
+    "c-secteur",
+    "f-montant",
+    "p-montant",
+    "f-date"
+   ],
+   "conditions": [],
+   "transformations": [
+    {
+     "id": "tr-1",
+     "type": "calculated",
+     "outputLabel": "Solde à encaisser",
+     "formula": "f-montant - p-montant"
+    },
+    {
+     "id": "tr-2",
+     "type": "format",
+     "fieldId": "f-date",
+     "format": "month"
+    }
+   ],
+   "groupByFieldIds": [
+    "f-client"
+   ],
+   "aggregation": "sum",
+   "aggregationFieldId": "f-montant",
+   "sort": {
+    "fieldId": "f-client",
+    "direction": "asc"
+   },
+   "rowLimit": 100
+  }
+ ]
+}
