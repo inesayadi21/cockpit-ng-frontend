@@ -140,7 +140,11 @@
             <span>{{ w.dataSource }}</span>
           </div>
 
-          <span class="resize-handle" (mousedown)="startResize($event, w)"></span>
+         <span class="handle handle-x" title="Largeur" (mousedown)="startResize($event, w, 'resize-x')">↔</span>
+         <span class="handle handle-y" title="Hauteur" (mousedown)="startResize($event, w, 'resize-y')">↕</span>
+         <span class="handle handle-xy" title="Redimensionner" (mousedown)="startResize($event, w, 'resize')">
+     <lucide-icon name="maximize-2" [size]="12"></lucide-icon>
+   </span>
         </div>
       </div>
     </div>

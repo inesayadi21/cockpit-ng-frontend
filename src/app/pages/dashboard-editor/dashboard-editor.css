@@ -718,3 +718,56 @@
   .config-panel,
   .config-panel-empty { flex-basis: 280px; width: 280px; }
 }
+/* ---------- Poignées de redimensionnement (bord droit, bord bas, coin) ---------- */
+.handle {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: white;
+  border: 1px solid #bfd3fb;
+  border-radius: 6px;
+  color: #2563eb;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.12s;
+  user-select: none;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+}
+
+.canvas-widget:hover .handle,
+.canvas-widget.selected .handle {
+  opacity: 1;
+}
+
+.handle:hover {
+  background: #eff4ff;
+}
+
+.handle-x {
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 28px;
+  cursor: ew-resize;
+}
+
+.handle-y {
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 14px;
+  cursor: ns-resize;
+}
+
+.handle-xy {
+  right: 2px;
+  bottom: 2px;
+  width: 22px;
+  height: 22px;
+  cursor: nwse-resize;
+}

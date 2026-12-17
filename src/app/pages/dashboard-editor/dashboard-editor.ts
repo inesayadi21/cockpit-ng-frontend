@@ -15,7 +15,7 @@ interface WidgetType {
   desc: string;
 }
 
-type DragMode = 'move' | 'resize' | null;
+type DragMode = 'move' | 'resize' | 'resize-x' | 'resize-y' | null;
 
 @Component({
   selector: 'app-dashboard-editor',
@@ -220,12 +220,16 @@ export class DashboardEditor {
     this.dragStartRow = w.row;
   }
 
-  // --- Resize (redimensionnement) ---
-  startResize(event: MouseEvent, w: DashboardWidget) {
+   // --- Resize (redimensionnement) : coin, bord droit ou bord bas ---
+  startResize(
+    event: MouseEvent,
+    w: DashboardWidget,
+    mode: 'resize' | 'resize-x' | 'resize-y' = 'resize'
+  ) {
     event.preventDefault();
     event.stopPropagation();
     this.selectWidget(w);
-    this.dragMode = 'resize';
+    this.dragMode = mode;
     this.dragWidget = w;
     this.dragStartX = event.clientX;
     this.dragStartY = event.clientY;
@@ -233,7 +237,7 @@ export class DashboardEditor {
     this.dragStartHeight = w.height;
   }
 
-  @HostListener('window:mousemove', ['$event'])
+    @HostListener('window:mousemove', ['$event'])
   onMouseMove(event: MouseEvent) {
     if (!this.dragMode || !this.dragWidget || !this.canvasGridRef) return;
 
@@ -241,13 +245,10 @@ export class DashboardEditor {
     const colWidth = rect.width / this.GRID_COLUMNS;
     const rowUnit = this.ROW_HEIGHT + this.ROW_GAP;
 
-    const deltaX = event.clientX - this.dragStartX;
-    const deltaY = event.clientY - this.dragStartY;
+    const deltaCol = Math.round((event.clientX - this.dragStartX) / colWidth);
+    const deltaRow = Math.round((event.clientY - this.dragStartY) / rowUnit);
 
     if (this.dragMode === 'move') {
-      const deltaCol = Math.round(deltaX / colWidth);
-      const deltaRow = Math.round(deltaY / rowUnit);
-
       let newCol = this.dragStartCol + deltaCol;
       let newRow = this.dragStartRow + deltaRow;
 
@@ -256,18 +257,16 @@ export class DashboardEditor {
 
       this.dragWidget.col = newCol;
       this.dragWidget.row = newRow;
-    } else if (this.dragMode === 'resize') {
-      const deltaCol = Math.round(deltaX / colWidth);
-      const deltaRow = Math.round(deltaY / rowUnit);
+      return;
+    }
 
-      let newWidth = this.dragStartWidth + deltaCol;
-      let newHeight = this.dragStartHeight + deltaRow;
-
-      newWidth = Math.max(2, Math.min(newWidth, this.GRID_COLUMNS - this.dragWidget.col + 1));
-      newHeight = Math.max(2, newHeight);
-
-      this.dragWidget.width = newWidth;
-      this.dragWidget.height = newHeight;
+    // Redimensionnement : la largeur et/ou la hauteur selon la poignée utilisée
+    if (this.dragMode !== 'resize-y') {
+      const newWidth = this.dragStartWidth + deltaCol;
+      this.dragWidget.width = Math.max(2, Math.min(newWidth, this.GRID_COLUMNS - this.dragWidget.col + 1));
+    }
+    if (this.dragMode !== 'resize-x') {
+      this.dragWidget.height = Math.max(2, this.dragStartHeight + deltaRow);
     }
   }
 
