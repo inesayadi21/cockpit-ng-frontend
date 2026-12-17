@@ -1,11 +1,16 @@
-<div class="viewer-page" [class.kiosk-mode]="kioskMode">
+<div class="not-found" *ngIf="notFound">
+  <p>Ce tableau de bord est introuvable. Il a peut-être été supprimé.</p>
+  <button class="btn-primary" (click)="goBack()">Retour aux tableaux de bord</button>
+</div>
+
+<div class="viewer-page" [class.kiosk-mode]="kioskMode" *ngIf="!notFound">
   <div class="viewer-topbar" *ngIf="!kioskMode">
     <button class="back-btn" (click)="goBack()">
       <lucide-icon name="arrow-left" [size]="16"></lucide-icon>
       Retour
     </button>
 
-    <span class="bar-divider"></span>
+    <span class="bar-divider" [style.background-color]="color"></span>
 
     <span class="dashboard-title">{{ dashboardName }}</span>
     <span class="badge" *ngIf="status">{{ status }}</span>
@@ -55,16 +60,32 @@
   <div class="filters-bar" *ngIf="filters.length > 0 && !kioskMode">
     <lucide-icon name="filter" [size]="15" color="#6b7280"></lucide-icon>
 
-    <div class="filter-group" *ngFor="let f of filters">
+    <div class="filter-group" *ngFor="let f of filters; trackBy: trackById">
       <label>{{ f.label }}</label>
 
-      <select *ngIf="f.type === 'select'" [(ngModel)]="f.value">
+      <select *ngIf="f.type === 'select'" [attr.aria-label]="f.label"
+              [ngModel]="f.value" (ngModelChange)="setFilter(f, $event)">
         <option *ngFor="let opt of f.options" [value]="opt">{{ opt }}</option>
       </select>
 
-      <select *ngIf="f.type === 'multiselect'" multiple [(ngModel)]="f.value" class="multiselect">
+      <select *ngIf="f.type === 'multiselect'" multiple class="multiselect" [attr.aria-label]="f.label"
+              [ngModel]="f.value" (ngModelChange)="setFilter(f, $event)">
         <option *ngFor="let opt of f.options" [value]="opt">{{ opt }}</option>
       </select>
+
+      <input *ngIf="f.type === 'date'" type="date" [attr.aria-label]="f.label"
+             [ngModel]="f.value" (ngModelChange)="setFilter(f, $event)" />
+
+      <input *ngIf="f.type === 'text'" type="search" placeholder="Filtrer…" [attr.aria-label]="f.label"
+             [ngModel]="f.value" (ngModelChange)="setFilter(f, $event)" />
+
+      <ng-container *ngIf="f.type === 'daterange'">
+        <input type="date" [attr.aria-label]="'Début ' + f.label"
+               [ngModel]="dateRange(f)[0]" (ngModelChange)="setDate(f, 0, $event)" />
+        au
+        <input type="date" [attr.aria-label]="'Fin ' + f.label"
+               [ngModel]="dateRange(f)[1]" (ngModelChange)="setDate(f, 1, $event)" />
+      </ng-container>
     </div>
 
     <button class="reset-btn" (click)="resetFilters()">
@@ -74,79 +95,58 @@
   </div>
 
   <div class="viewer-body">
-    <div class="canvas-grid">
+    <p class="no-widget" *ngIf="widgets.length === 0">
+      Ce tableau de bord est vide. Cliquez sur « Modifier » pour ajouter des widgets.
+    </p>
+
+    <div class="canvas-grid" [class]="density" [style.--columns]="columns">
       <div
         class="canvas-widget"
-        *ngFor="let w of widgets"
+        *ngFor="let w of widgets; trackBy: trackById"
+        [class.link]="w.navigateTo"
         [style.grid-column]="w.col + ' / span ' + w.width"
-        [style.grid-row]="w.row + ' / span ' + w.height">
+        [style.grid-row]="w.row + ' / span ' + w.height"
+        (click)="onWidgetClick(w)">
 
-        <div class="widget-card-header">
-          <span class="widget-card-title">{{ w.title }}</span>
-          <div class="widget-actions" *ngIf="!kioskMode">
-            <button type="button" title="Voir les données" [disabled]="!hasData(w)" (click)="openData(w)">
+        <div class="widget-card-header" *ngIf="w.options?.showTitle !== false">
+          <span class="widget-card-title" [title]="w.description || w.title">{{ w.title }}</span>
+          <div class="widget-actions" *ngIf="!kioskMode && w.kind !== 'text'" (click)="$event.stopPropagation()">
+            <button type="button" title="Voir les données" [disabled]="!canShowData(w)" (click)="openData(w)">
               <lucide-icon name="table" [size]="14"></lucide-icon>
             </button>
-            <button type="button" title="Exporter en CSV" [disabled]="!hasData(w)" (click)="exportCsv(w)">
+            <button type="button" title="Exporter en CSV" [disabled]="!canExport(w)" (click)="exportCsv(w)">
               <lucide-icon name="download" [size]="14"></lucide-icon>
+            </button>
+            <button type="button" title="Agrandir" (click)="maxWidget = w">
+              <lucide-icon name="maximize-2" [size]="14"></lucide-icon>
             </button>
           </div>
         </div>
 
-        <div class="widget-card-body" *ngIf="w.kind === 'kpi'">
-          <div class="kpi-value">{{ w.value }}</div>
-          <div class="kpi-trend" *ngIf="w.trend !== null" [class.positive]="w.trend >= 0">
-            <lucide-icon name="trending-up" [size]="12"></lucide-icon>
-            {{ w.trend }}% <span class="trend-label">{{ w.trendLabel }}</span>
+        <div class="widget-card-body">
+          <app-widget-content [widget]="w" [filters]="runtimeFilters" (click)="w.kind === 'table' && $event.stopPropagation()" />
+        </div>
+
+        <ng-container *ngIf="w.options?.showFooter !== false">
+          <div class="widget-card-footer" *ngIf="sourceLabel(w) as s">
+            <span>{{ s.name }}</span>
+            <span>{{ s.detail }}</span>
           </div>
-        </div>
-
-        <div class="widget-card-body donut-body" *ngIf="w.kind === 'donut'">
-          <div class="donut-chart" [style.background]="getDonutGradient(w)">
-            <div class="donut-hole"></div>
-          </div>
-          <div class="donut-legend">
-            <div class="legend-row" *ngFor="let d of w.data">
-              <span class="legend-dot" [style.background]="d.color"></span>
-              <span class="legend-label">{{ d.label }}</span>
-              <span class="legend-value">{{ d.value }} %</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="widget-card-body bar-body" *ngIf="w.kind === 'bar'">
-          <div class="bar-chart">
-            <div class="bar-col" *ngFor="let d of w.data">
-              <div class="bar-fill" [style.height.%]="(d.value / w.maxValue) * 100"></div>
-              <span class="bar-label">{{ d.label }}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="widget-card-body table-body" *ngIf="w.kind === 'table'">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th *ngFor="let col of w.columns">{{ col }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let row of w.rows">
-                <td *ngFor="let cell of row">{{ cell }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <p class="record-count">{{ w.recordCount }} enregistrements</p>
-        </div>
-
-        <div class="widget-card-body empty-body" *ngIf="w.kind === 'empty'">
-          <span class="empty-text">Aucune donnée ne correspond aux filtres actifs</span>
-        </div>
-
-        <div class="widget-card-footer">
-          <span>{{ w.dataSource }}</span>
-        </div>
+        </ng-container>
       </div>
+    </div>
+  </div>
+
+  <!-- Widget agrandi -->
+  <div class="data-overlay" *ngIf="maxWidget as w" (click)="maxWidget = null">
+    <div class="data-modal wide" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="w.title">
+      <div class="data-modal-head">
+        <div class="data-modal-title">{{ w.title }}</div>
+        <button class="btn-icon icon-only" (click)="maxWidget = null" title="Fermer">
+          <lucide-icon name="x" [size]="16"></lucide-icon>
+        </button>
+      </div>
+      <div class="max-body"><app-widget-content [widget]="w" [filters]="runtimeFilters" /></div>
     </div>
   </div>
 
@@ -155,11 +155,11 @@
     <div class="data-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
       <div class="data-modal-head">
         <div>
-          <div class="data-modal-title">{{ dataWidget.title }}</div>
-          <div class="data-modal-sub">{{ dataWidget.dataSource }}</div>
+          <div class="data-modal-title">Données brutes — {{ dataWidget.title }}</div>
+          <div class="data-modal-sub">{{ sourceLabel(dataWidget)?.name }}</div>
         </div>
         <div class="data-modal-actions">
-          <button class="btn-icon" (click)="exportCsv(dataWidget)">
+          <button class="btn-icon" *ngIf="canExport(dataWidget)" (click)="exportCsv(dataWidget)">
             <lucide-icon name="download" [size]="15"></lucide-icon>
             Exporter CSV
           </button>
@@ -168,19 +168,11 @@
           </button>
         </div>
       </div>
-      <div class="data-modal-body">
-        <table class="data-table">
-          <thead>
-            <tr><th *ngFor="let c of rawData.columns">{{ c }}</th></tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let r of rawData.rows">
-              <td *ngFor="let cell of r">{{ cell }}</td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="applied" *ngIf="dataFilters.length">
+        Filtres appliqués :
+        <span *ngFor="let f of dataFilters">{{ f }}</span>
       </div>
-      <div class="data-modal-foot">{{ rawData.rows.length }} enregistrement(s)</div>
+      <div class="data-modal-body"><app-data-grid [table]="rawData" /></div>
     </div>
   </div>
 
@@ -193,5 +185,5 @@
   </app-share-modal>
 
   <!-- Message de confirmation -->
-  <div class="toast" *ngIf="toast">{{ toast }}</div>
+  <div class="toast" role="status" *ngIf="toast">{{ toast }}</div>
 </div>

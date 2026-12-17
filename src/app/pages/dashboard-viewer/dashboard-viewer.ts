@@ -1,24 +1,39 @@
-import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LucideAngularModule, Share2 } from 'lucide-angular';
-import { DashboardDataService, DashboardWidget, DonutWidget, FilterDef } from '../../services/dashboard-data';
+import {
+  ACCESS_LABELS, DashboardDataService, DashboardWidget, Density, FilterDef, FilterValue, REFRESH_OPTIONS,
+} from '../../services/dashboard-data';
+import { filterText, isActive, toRuntimeFilters, widgetFilters } from '../../services/dashboard-filters';
+import { displayTable, formatValue, queryFields, sourceSummary, Table } from '../../services/query-engine';
+import { QueryStore } from '../../services/query-store';
+import { RuntimeFilter } from '../../models/query';
 import { ShareModal } from '../../components/share-modal/share-modal';
-
-interface RawData {
-  columns: string[];
-  rows: string[][];
-}
+import { WidgetContent } from '../../components/widget-content/widget-content';
+import { DataGrid } from '../../components/data-grid/data-grid';
 
 @Component({
   selector: 'app-dashboard-viewer',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, ShareModal],
+  imports: [CommonModule, FormsModule, LucideAngularModule, ShareModal, WidgetContent, DataGrid],
   templateUrl: './dashboard-viewer.html',
   styleUrl: './dashboard-viewer.css',
 })
 export class DashboardViewer implements OnInit, OnDestroy {
+  private queries = inject(QueryStore);
+  // Angular 21 fonctionne sans zone.js : après un setTimeout/setInterval, il faut
+  // signaler soi-même que l'affichage a changé (sinon le compte à rebours reste figé).
+  private cdr = inject(ChangeDetectorRef);
+
+  notFound = false;
+  color = '#2563eb';
+  columns = 12;
+  density: Density = 'compact';
+  /** Filtres traduits pour le moteur de requêtes (recalculés à chaque changement) */
+  runtimeFilters: RuntimeFilter[] = [];
+  maxWidget: DashboardWidget | null = null;
   dashboardId: string | null = null;
   dashboardName: string = '';
   status: string = '';
@@ -26,17 +41,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
   filters: FilterDef[] = [];
   readonly ShareIcon = Share2;
   // Rafraîchissement automatique
-  readonly intervalOptions = [
-    { label: 'Désactivé', seconds: 0 },
-    { label: '5 secondes', seconds: 5 },
-    { label: '10 secondes', seconds: 10 },
-    { label: '30 secondes', seconds: 30 },
-    { label: '1 minute', seconds: 60 },
-    { label: '5 minutes', seconds: 300 },
-    { label: '15 minutes', seconds: 900 },
-    { label: '30 minutes', seconds: 1800 },
-    { label: '1 heure', seconds: 3600 },
-  ];
+  readonly intervalOptions = REFRESH_OPTIONS;
   refreshInterval: number = 60;
   autoRefreshEnabled: boolean = true;
   secondsRemaining: number = 60;
@@ -49,19 +54,13 @@ export class DashboardViewer implements OnInit, OnDestroy {
 
   // Fenêtre "Voir les données"
   dataWidget: DashboardWidget | null = null;
-  rawData: RawData = { columns: [], rows: [] };
+  rawData: Table = { cols: [], rows: [] };
+  dataFilters: string[] = [];
 
   // Partage
   showShareModal: boolean = false;
   toast: string = '';
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
-
-  private readonly levelLabels: Record<string, string> = {
-    private: 'Privé',
-    designated: 'Utilisateurs désignés',
-    group: 'Groupe',
-    organization: 'Organisation',
-  };
 
   constructor(
     private route: ActivatedRoute,
@@ -70,17 +69,27 @@ export class DashboardViewer implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit() {
-    this.dashboardId = this.route.snapshot.paramMap.get('id');
-    if (this.dashboardId) {
-      const config = this.dataService.getDashboard(this.dashboardId);
-      if (config) {
-        this.dashboardName = config.name;
-        this.status = config.status;
-        this.widgets = config.widgets;
-        this.filters = config.filters.map((f) => ({ ...f }));
-      }
-    }
+    // On s'abonne (au lieu de lire une seule fois) : un widget peut ouvrir un autre tableau de bord
+    this.route.paramMap.subscribe((params) => this.open(params.get('id') ?? ''));
     this.timer = setInterval(() => this.tick(), 1000);
+  }
+
+  private open(id: string) {
+    const config = this.dataService.getDashboard(id);
+    this.dashboardId = id;
+    this.notFound = !config;
+    this.closeData();
+    this.maxWidget = null;
+    if (!config) return;
+    this.dashboardName = config.name;
+    this.status = config.status === 'Brouillon' ? config.status : '';
+    this.color = this.dataService.summaries.find((s) => s.id === id)?.color ?? this.color;
+    this.columns = config.columns;
+    this.density = config.density;
+    this.widgets = config.widgets;
+    this.onIntervalChange(config.refreshSeconds);
+    this.filters = this.restoreFilters(config.filters);
+    this.runtimeFilters = toRuntimeFilters(this.filters);
   }
 
   ngOnDestroy() {
@@ -100,6 +109,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
     // Pause automatique : onglet caché, rafraîchissement désactivé ou mis en pause
     if (this.refreshInterval === 0 || !this.autoRefreshEnabled || document.hidden) return;
     this.secondsRemaining--;
+    this.cdr.markForCheck();
     if (this.secondsRemaining <= 0) {
       this.refreshData();
       this.secondsRemaining = this.refreshInterval;
@@ -127,10 +137,13 @@ export class DashboardViewer implements OnInit, OnDestroy {
   }
 
   refreshData() {
-    // TODO: recharger les vraies données depuis le backend
+    // TODO: recharger les vraies données depuis le backend (aujourd'hui : données de démonstration)
     this.isRefreshing = true;
     this.lastRefresh = new Date();
-    setTimeout(() => (this.isRefreshing = false), 700);
+    setTimeout(() => {
+      this.isRefreshing = false;
+      this.cdr.markForCheck();
+    }, 700);
   }
 
   manualRefresh() {
@@ -167,13 +180,67 @@ export class DashboardViewer implements OnInit, OnDestroy {
     this.router.navigate(['/dashboard', this.dashboardId, 'edit']);
   }
 
+  trackById(_: number, item: { id: string }) {
+    return item.id;
+  }
+
+  onWidgetClick(w: DashboardWidget) {
+    if (w.navigateTo) this.router.navigate(['/dashboard', w.navigateTo]);
+  }
+
+  // ---------- Filtres ----------
+
+  setFilter(f: FilterDef, value: FilterValue) {
+    this.applyFilters(this.filters.map((x) => (x === f ? { ...x, value } : x)));
+  }
+
+  setDate(f: FilterDef, index: 0 | 1, value: string) {
+    const range = this.dateRange(f);
+    range[index] = value;
+    this.setFilter(f, range.join(','));
+  }
+
+  dateRange(f: FilterDef): string[] {
+    const [start = '', end = ''] = String(f.value).split(',');
+    return [start, end];
+  }
+
   resetFilters() {
-    if (this.dashboardId) {
-      const config = this.dataService.getDashboard(this.dashboardId);
-      if (config) {
-        this.filters = config.filters.map((f) => ({ ...f }));
-      }
+    const config = this.dashboardId && this.dataService.getDashboard(this.dashboardId);
+    if (config) this.applyFilters(config.filters.map((f) => ({ ...f })));
+  }
+
+  private applyFilters(filters: FilterDef[]) {
+    this.filters = filters;
+    this.runtimeFilters = toRuntimeFilters(filters);
+    try {
+      const values = Object.fromEntries(filters.map((f) => [f.id, f.value]));
+      localStorage.setItem(this.filterKey, JSON.stringify(values));
+    } catch {
+      /* stockage indisponible : les filtres ne seront simplement pas mémorisés */
     }
+  }
+
+  private get filterKey(): string {
+    return 'cockpitng.filters.' + this.dashboardId;
+  }
+
+  /** Reprend les choix de la dernière visite, s'ils existent encore parmi les options. */
+  private restoreFilters(filters: FilterDef[]): FilterDef[] {
+    let saved: Record<string, FilterValue> = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(this.filterKey) ?? '{}') ?? {};
+    } catch {
+      /* valeurs illisibles : on garde celles par défaut */
+    }
+    return filters.map((f) => {
+      const value = saved[f.id];
+      const isList = f.type === 'multiselect';
+      if (value === undefined || Array.isArray(value) !== isList) return { ...f };
+      const usesOptions = isList || f.type === 'select';
+      const valid = !usesOptions || [value].flat().every((v) => f.options.includes(v));
+      return valid ? { ...f, value } : { ...f };
+    });
   }
 
   // ---------- Partage ----------
@@ -187,42 +254,54 @@ export class DashboardViewer implements OnInit, OnDestroy {
   }
 
   onShareSave(event: { level: string; people: unknown[] }) {
-    const label = this.levelLabels[event.level] ?? event.level;
+    const label = ACCESS_LABELS[event.level] ?? event.level;
+    if (this.dashboardId) {
+      this.dataService.updateAccess(this.dashboardId, label);
+    }
     this.showToast('Partage enregistré : ' + label);
   }
 
   private showToast(message: string) {
     this.toast = message;
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => (this.toast = ''), 3000);
+    this.toastTimer = setTimeout(() => {
+      this.toast = '';
+      this.cdr.markForCheck();
+    }, 3000);
   }
 
   // ---------- Données brutes et export ----------
 
-  getRawData(w: DashboardWidget): RawData {
-    switch (w.kind) {
-      case 'kpi':
-        return {
-          columns: ['Indicateur', 'Valeur', 'Tendance (%)'],
-          rows: [[w.title, w.value, w.trend === null ? '' : String(w.trend)]],
-        };
-      case 'donut':
-        return { columns: ['Libellé', 'Part (%)'], rows: w.data.map((d) => [d.label, String(d.value)]) };
-      case 'bar':
-        return { columns: ['Libellé', 'Valeur'], rows: w.data.map((d) => [d.label, String(d.value)]) };
-      case 'table':
-        return { columns: w.columns, rows: w.rows };
-      default:
-        return { columns: [], rows: [] };
-    }
+  private getRawData(w: DashboardWidget): Table {
+    const query = this.queries.find(w.queryId);
+    return query ? displayTable(query, widgetFilters(w, this.runtimeFilters)) : { cols: [], rows: [] };
   }
 
-  hasData(w: DashboardWidget): boolean {
-    return this.getRawData(w).rows.length > 0;
+  canShowData(w: DashboardWidget): boolean {
+    return w.kind !== 'text' && !!this.queries.find(w.queryId) && w.options?.allowRawData !== false;
+  }
+
+  canExport(w: DashboardWidget): boolean {
+    return w.kind !== 'text' && !!this.queries.find(w.queryId) && w.options?.allowExport !== false;
+  }
+
+  sourceLabel(w: DashboardWidget): { name: string; detail: string } | null {
+    const query = this.queries.find(w.queryId);
+    return query ? { name: query.name, detail: sourceSummary(query) } : null;
   }
 
   openData(w: DashboardWidget) {
+    const query = this.queries.find(w.queryId);
+    const known = query ? queryFields(query) : [];
+    const own = (w.filters ?? []).filter((f) => f.value.trim());
     this.rawData = this.getRawData(w);
+    this.dataFilters = [
+      ...this.filters
+        .filter((f) => isActive(f) && known.some((k) => k.id === f.fieldId))
+        .filter((f) => !own.some((o) => o.fieldId === f.fieldId))
+        .map((f) => `${f.label} : ${filterText(f)}`),
+      ...own.map((f) => `${known.find((k) => k.id === f.fieldId)?.label ?? f.fieldId} : ${f.value}`),
+    ];
     this.dataWidget = w;
   }
 
@@ -230,19 +309,43 @@ export class DashboardViewer implements OnInit, OnDestroy {
     this.dataWidget = null;
   }
 
+  @HostListener('document:keydown.escape')
+  closeWindows() {
+    this.closeData();
+    this.maxWidget = null;
+  }
+
   exportCsv(w: DashboardWidget) {
-    const data = this.getRawData(w);
-    if (!data.rows.length) return;
-    const esc = (v: string) => '"' + v.replace(/"/g, '""') + '"';
-    const lines = [data.columns, ...data.rows].map((r) => r.map(esc).join(';'));
+    const { cols, rows } = this.getRawData(w);
+    if (!rows.length) {
+      this.showToast('Aucune donnée à exporter avec les filtres actifs');
+      return;
+    }
+    const esc = (v: string) => {
+      // Une cellule commençant par = + - @ serait exécutée comme une formule par Excel
+      const safe = /^[=+\-@]/.test(v) ? "'" + v : v;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    };
+    const lines = [
+      cols.map((c) => esc(c.label)),
+      ...rows.map((r) =>
+        cols.map((c) => {
+          const v = r[c.id];
+          // Nombres bruts (virgule décimale) pour rester calculables dans Excel
+          return typeof v === 'number' ? String(v).replace('.', ',') : esc(v ? formatValue(v, c.type) : '');
+        }),
+      ),
+    ].map((r) => r.join(';'));
     // BOM + séparateur ";" : s'ouvre correctement dans Excel en français
     const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = this.slug(w.title) + '.csv';
+    const date = new Date().toLocaleDateString('sv-SE'); // AAAA-MM-JJ
+    a.download = `${this.slug(w.title)}_${this.slug(this.dashboardName)}_${date}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    this.showToast('Export terminé : ' + a.download);
   }
 
   private slug(text: string): string {
@@ -254,21 +357,5 @@ export class DashboardViewer implements OnInit, OnDestroy {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '') || 'donnees'
     );
-  }
-
-  // ---------- Affichage ----------
-
-  getDonutGradient(w: DonutWidget): string {
-    const total = w.data.reduce((sum, d) => sum + d.value, 0);
-    if (!total) return '#e5e7eb';
-    let acc = 0;
-    const stops: string[] = [];
-    for (const d of w.data) {
-      const start = (acc / total) * 360;
-      acc += d.value;
-      const end = (acc / total) * 360;
-      stops.push(`${d.color} ${start}deg ${end}deg`);
-    }
-    return `conic-gradient(${stops.join(', ')})`;
   }
 }

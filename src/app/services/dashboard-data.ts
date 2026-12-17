@@ -1,78 +1,60 @@
 import { Injectable } from '@angular/core';
+import { RuntimeFilter } from '../models/query';
 
-export interface KpiWidget {
+export type WidgetKind =
+  | 'kpi' | 'bar' | 'stacked' | 'line' | 'pie' | 'donut' | 'heatmap' | 'gauge' | 'table' | 'text';
+
+export interface WidgetOptions {
+  color?: string;
+  showTitle?: boolean;
+  showFooter?: boolean;
+  showTrend?: boolean;
+  showLegend?: boolean;
+  showValues?: boolean;
+  allowRawData?: boolean;
+  allowExport?: boolean;
+}
+
+/** Un widget ne contient aucune donnée : il désigne une requête, exécutée à l'affichage. */
+export interface DashboardWidget {
   id: string;
-  kind: 'kpi';
+  kind: WidgetKind;
   title: string;
-  value: string;
-  trend: number | null;
-  trendLabel: string;
-  dataSource: string;
+  description?: string;
+  queryId?: string;
+  /** amount : somme ; percent : somme ÷ objectif ; integer : nombre d'enregistrements */
+  kpiFormat?: 'amount' | 'percent' | 'integer';
+  /** Objectif (jauge et KPI en pourcentage) */
+  target?: number;
+  text?: string;
+  /** Filtres propres au widget, prioritaires sur les filtres globaux */
+  filters?: RuntimeFilter[];
+  /** Tableau de bord ouvert au clic */
+  navigateTo?: string;
+  options?: WidgetOptions;
   col: number;
   row: number;
   width: number;
   height: number;
 }
 
-export interface DonutWidget {
-  id: string;
-  kind: 'donut';
-  title: string;
-  data: { label: string; value: number; color: string }[];
-  dataSource: string;
-  col: number;
-  row: number;
-  width: number;
-  height: number;
-}
-
-export interface BarWidget {
-  id: string;
-  kind: 'bar';
-  title: string;
-  data: { label: string; value: number }[];
-  maxValue: number;
-  dataSource: string;
-  col: number;
-  row: number;
-  width: number;
-  height: number;
-}
-
-export interface TableWidget {
-  id: string;
-  kind: 'table';
-  title: string;
-  columns: string[];
-  rows: string[][];
-  recordCount: number;
-  dataSource: string;
-  col: number;
-  row: number;
-  width: number;
-  height: number;
-}
-
-export interface EmptyWidget {
-  id: string;
-  kind: 'empty';
-  title: string;
-  dataSource: string;
-  col: number;
-  row: number;
-  width: number;
-  height: number;
-}
-
-export type DashboardWidget = KpiWidget | DonutWidget | BarWidget | TableWidget | EmptyWidget;
+export type FilterType = 'select' | 'multiselect' | 'date' | 'daterange' | 'text';
+/** Plage de dates : « début,fin » */
+export type FilterValue = string | string[];
 
 export interface FilterDef {
   id: string;
   label: string;
-  type: 'select' | 'multiselect';
+  type: FilterType;
   options: string[];
-  value: string | string[];
+  value: FilterValue;
+  /** Champ de données visé ; sans lui, le filtre n'agit sur aucun widget */
+  fieldId?: string;
+  /** Correspondance option affichée → valeur(s) des données, ou [début, fin] pour une période */
+  valueMap?: Record<string, string | string[]>;
 }
+
+export type Density = 'compact' | 'normal' | 'airy';
 
 export interface DashboardConfig {
   id: string;
@@ -80,267 +62,209 @@ export interface DashboardConfig {
   status: string;
   filters: FilterDef[];
   widgets: DashboardWidget[];
+  columns: number;
+  density: Density;
+  /** Rafraîchissement automatique en secondes (0 = désactivé) */
+  refreshSeconds: number;
+}
+
+export const ACCESS_LABELS: Record<string, string> = {
+  private: 'Privé',
+  designated: 'Utilisateurs désignés',
+  group: 'Groupe',
+  organization: 'Organisation',
+};
+
+export const REFRESH_OPTIONS = [
+  { label: 'Désactivé', seconds: 0 },
+  { label: '5 secondes', seconds: 5 },
+  { label: '10 secondes', seconds: 10 },
+  { label: '30 secondes', seconds: 30 },
+  { label: '1 minute', seconds: 60 },
+  { label: '5 minutes', seconds: 300 },
+  { label: '15 minutes', seconds: 900 },
+  { label: '30 minutes', seconds: 1800 },
+  { label: '1 heure', seconds: 3600 },
+];
+
+/** Informations de la carte affichée dans la liste de l'accueil. */
+export interface DashboardMeta {
+  id: string;
+  name: string;
+  description: string;
+  access: string;
+  updatedAt: string;
+  createdAt: string;
+  owner: string;
+  tags: string[];
+  favorite: boolean;
+  archived: boolean;
+  /** Partagé avec moi par quelqu'un d'autre (à ne pas confondre avec `access`) */
+  shared: boolean;
+  color: string;
+}
+
+/** Carte prête à afficher : méta + nombre de widgets + libellé de date. */
+export interface DashboardSummary extends DashboardMeta {
+  status?: string;
+  widgets: number;
+  updated: string;
+}
+
+function relativeLabel(iso: string): string {
+  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (minutes < 1) return "à l'instant";
+  if (minutes < 60) return `il y a ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `il y a ${hours} h`;
+  return `il y a ${Math.floor(hours / 24)} j`;
+}
+
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString();
 }
 
 @Injectable({ providedIn: 'root' })
 export class DashboardDataService {
-  private readonly STORAGE_KEY = 'cockpitng.dashboards.v2';
+  private readonly STORAGE_KEY = 'cockpitng.dashboards.v4';
 
   private dashboards: Record<string, DashboardConfig> = {
     '1': {
-      id: '1',
-      name: 'Tableau de bord RH',
-      status: 'Brouillon',
+      id: '1', name: 'Tableau de bord RH', status: 'Brouillon',
+      columns: 12, density: 'compact', refreshSeconds: 0,
       filters: [],
       widgets: [
-        {
-          id: 'w1',
-          kind: 'kpi',
-          title: 'Effectif total',
-          value: '60',
-          trend: 8.4,
-          trendLabel: 'vs période préc.',
-          dataSource: 'CA & encaissements par client · 3 sources · 2 transformations',
-          col: 1, row: 1, width: 6, height: 4,
-        },
+        { id: 'w1', kind: 'kpi', title: 'Effectif total', queryId: 'q-encours', kpiFormat: 'integer', col: 1, row: 1, width: 3, height: 3 },
       ],
     },
     '2': {
-      id: '2',
-      name: 'Suivi de trésorerie',
-      status: '',
+      id: '2', name: 'Suivi de trésorerie', status: 'Publié',
+      columns: 12, density: 'compact', refreshSeconds: 60,
       filters: [
         {
-          id: 'periode',
-          label: 'Période',
-          type: 'select',
-          options: ['Exercice N', 'Exercice N-1', 'Trimestre en cours'],
+          id: 'periode', label: 'Période', type: 'select', fieldId: 'f-date',
+          options: ['Mois en cours', 'Trimestre précédent', 'Exercice N', 'Exercice N-1'],
+          valueMap: {
+            'Mois en cours': ['2026-07-01', '2026-07-31'],
+            'Trimestre précédent': ['2026-04-01', '2026-06-30'],
+            'Exercice N': ['2026-01-01', '2026-12-31'],
+            'Exercice N-1': ['2025-01-01', '2025-12-31'],
+          },
           value: 'Exercice N',
         },
         {
-          id: 'entite',
-          label: 'Entité',
-          type: 'select',
-          options: ['Toutes', 'Siège', 'Filiale Nord', 'Filiale Sud'],
+          id: 'entite', label: 'Entité', type: 'select', fieldId: 'c-region',
+          options: ['Toutes', 'Siège Tunis', 'Agence Sousse', 'Agence Sfax'],
+          valueMap: { 'Siège Tunis': 'Tunis', 'Agence Sousse': 'Sousse', 'Agence Sfax': 'Sfax' },
           value: 'Toutes',
         },
         {
-          id: 'statut',
-          label: 'Statut',
-          type: 'multiselect',
+          id: 'statut', label: 'Statut', type: 'multiselect', fieldId: 'f-statut',
           options: ['Validée', 'En attente', 'Annulée'],
-          value: ['En attente'],
+          value: ['Validée'],
         },
       ],
       widgets: [
-        {
-          id: 'w1',
-          kind: 'empty',
-          title: 'Chiffre d\'affaires (mois)',
-          dataSource: 'Chiffre d\'affaires mensuel par client · 1 source',
-          col: 1, row: 1, width: 3, height: 3,
-        },
-        {
-          id: 'w2',
-          kind: 'kpi',
-          title: 'Taux de recouvrement',
-          value: '76,8 %',
-          trend: 8.4,
-          trendLabel: 'vs période préc.',
-          dataSource: 'Encours clients · 1 source',
-          col: 4, row: 1, width: 3, height: 3,
-        },
-        {
-          id: 'w3',
-          kind: 'empty',
-          title: "Atteinte de l'objectif",
-          dataSource: 'Chiffre d\'affaires mensuel par client · 1 source',
-          col: 7, row: 1, width: 3, height: 3,
-        },
-        {
-          id: 'w4',
-          kind: 'kpi',
-          title: 'Encours total',
-          value: '155 300 TND',
-          trend: 8.4,
-          trendLabel: 'vs période préc.',
-          dataSource: 'Encours clients · 1 source',
-          col: 10, row: 1, width: 3, height: 3,
-        },
-        {
-          id: 'w5',
-          kind: 'empty',
-          title: 'Évolution du CA mensuel',
-          dataSource: 'Chiffre d\'affaires mensuel par client · 1 source',
-          col: 1, row: 4, width: 7, height: 5,
-        },
-        {
-          id: 'w6',
-          kind: 'donut',
-          title: 'Répartition CA par secteur',
-          data: [
-            { label: 'Commerce', value: 40, color: '#2563eb' },
-            { label: 'Services', value: 25, color: '#16a34a' },
-            { label: 'Industrie', value: 19, color: '#f59e0b' },
-            { label: 'BTP', value: 16, color: '#8b5cf6' },
-          ],
-          dataSource: 'Répartition CA par secteur · 1 source',
-          col: 8, row: 4, width: 5, height: 5,
-        },
-        {
-          id: 'w7',
-          kind: 'bar',
-          title: 'Encours par client',
-          data: [
-            { label: 'STE Medina', value: 58000 },
-            { label: 'Groupe Sahel', value: 50000 },
-            { label: 'Nabeul Trade', value: 38000 },
-            { label: 'Sfax Import', value: 30000 },
-            { label: 'Djerba Co', value: 22000 },
-          ],
-          maxValue: 60000,
-          dataSource: 'Encours clients · 1 source',
-          col: 1, row: 9, width: 6, height: 6,
-        },
-        {
-          id: 'w8',
-          kind: 'table',
-          title: 'Détail des encours',
-          columns: ['Raison sociale', 'Région', 'Encours'],
-          rows: [
-            ['STE Medina', 'Tunis', '58 000 TND'],
-            ['Groupe Sahel', 'Sousse', '50 000 TND'],
-            ['Nabeul Trade', 'Nabeul', '38 000 TND'],
-            ['Sfax Import', 'Sfax', '30 000 TND'],
-            ['Djerba Co', 'Djerba', '22 000 TND'],
-          ],
-          recordCount: 5,
-          dataSource: 'Encours clients · 1 source',
-          col: 7, row: 9, width: 6, height: 6,
-        },
+        { id: 'w1', kind: 'kpi', title: "Chiffre d'affaires (mois)", queryId: 'q-ca-mensuel', kpiFormat: 'amount', col: 1, row: 1, width: 3, height: 3 },
+        { id: 'w2', kind: 'kpi', title: 'Taux de recouvrement', queryId: 'q-encours', kpiFormat: 'percent', target: 200000, col: 4, row: 1, width: 3, height: 3 },
+        { id: 'w3', kind: 'gauge', title: "Atteinte de l'objectif", queryId: 'q-ca-mensuel', target: 1770000, col: 7, row: 1, width: 3, height: 3 },
+        { id: 'w4', kind: 'kpi', title: 'Encours total', queryId: 'q-encours', kpiFormat: 'amount', col: 10, row: 1, width: 3, height: 3 },
+        { id: 'w5', kind: 'line', title: 'Évolution du CA mensuel', queryId: 'q-ca-mensuel', col: 1, row: 4, width: 8, height: 5 },
+        { id: 'w6', kind: 'donut', title: 'Répartition CA par secteur', queryId: 'q-repartition', col: 9, row: 4, width: 4, height: 5 },
+        { id: 'w7', kind: 'bar', title: 'Encours par client', queryId: 'q-encours', col: 1, row: 9, width: 5, height: 6 },
+        { id: 'w8', kind: 'table', title: 'Détail des encours', queryId: 'q-encours', col: 6, row: 9, width: 7, height: 6 },
       ],
     },
     '3': {
-      id: '3',
-      name: 'Suivi des ventes',
-      status: '',
+      id: '3', name: 'Suivi des ventes', status: 'Publié',
+      columns: 12, density: 'normal', refreshSeconds: 300,
       filters: [
         {
-          id: 'periode',
-          label: 'Période',
-          type: 'select',
-          options: ['Trimestre en cours', 'Mois en cours', 'Année en cours'],
+          id: 'periode', label: 'Période', type: 'select', fieldId: 'f-date',
+          options: ['Mois en cours', 'Trimestre en cours', 'Année'],
+          valueMap: {
+            'Mois en cours': ['2026-07-01', '2026-07-31'],
+            'Trimestre en cours': ['2026-07-01', '2026-09-30'],
+            'Année': ['2026-01-01', '2026-12-31'],
+          },
           value: 'Trimestre en cours',
         },
       ],
       widgets: [
-        {
-          id: 'w1',
-          kind: 'kpi',
-          title: 'CA cumulé',
-          value: '198 000 TND',
-          trend: 8.4,
-          trendLabel: 'vs période préc.',
-          dataSource: 'Chiffre d\'affaires mensuel par client · 1 source',
-          col: 1, row: 1, width: 4, height: 3,
-        },
-        {
-          id: 'w2',
-          kind: 'bar',
-          title: 'CA par mois',
-          data: [{ label: 'Juil', value: 198000 }],
-          maxValue: 300000,
-          dataSource: 'Chiffre d\'affaires mensuel par client · 1 source',
-          col: 1, row: 4, width: 6, height: 6,
-        },
-        {
-          id: 'w3',
-          kind: 'donut',
-          title: 'Répartition par secteur',
-          data: [
-            { label: 'Commerce', value: 40, color: '#2563eb' },
-            { label: 'Services', value: 25, color: '#16a34a' },
-            { label: 'Industrie', value: 19, color: '#f59e0b' },
-            { label: 'BTP', value: 16, color: '#8b5cf6' },
-          ],
-          dataSource: 'Répartition CA par secteur · 1 source',
-          col: 7, row: 1, width: 6, height: 9,
-        },
+        { id: 'w1', kind: 'kpi', title: 'CA cumulé', queryId: 'q-ca-mensuel', kpiFormat: 'amount', col: 1, row: 1, width: 4, height: 3 },
+        { id: 'w2', kind: 'bar', title: 'CA par mois', queryId: 'q-ca-mensuel', col: 1, row: 4, width: 8, height: 6 },
+        { id: 'w3', kind: 'pie', title: 'Répartition par secteur', queryId: 'q-repartition', col: 9, row: 1, width: 4, height: 9 },
       ],
     },
     '4': {
-      id: '4',
-      name: 'Activité cabinet dentaire',
-      status: '',
+      id: '4', name: 'Activité cabinet dentaire', status: 'Publié',
+      columns: 12, density: 'compact', refreshSeconds: 30,
       filters: [
         {
-          id: 'praticien',
-          label: 'Praticien',
-          type: 'select',
+          id: 'praticien', label: 'Praticien', type: 'select', fieldId: 'r-praticien',
           options: ['Tous', 'Dr. Ben Ali', 'Dr. Trabelsi', 'Dr. Gharbi', 'Dr. Mansour'],
           value: 'Tous',
         },
       ],
       widgets: [
-        {
-          id: 'w1',
-          kind: 'kpi',
-          title: 'RDV du jour',
-          value: '40',
-          trend: 8.4,
-          trendLabel: 'vs période préc.',
-          dataSource: 'Activité par praticien · 1 source',
-          col: 1, row: 1, width: 4, height: 3,
-        },
-        {
-          id: 'w2',
-          kind: 'bar',
-          title: 'CA par praticien',
-          data: [
-            { label: 'Dr. Ben Ali', value: 68000 },
-            { label: 'Dr. Trabelsi', value: 52000 },
-            { label: 'Dr. Gharbi', value: 46000 },
-            { label: 'Dr. Mansour', value: 30000 },
-          ],
-          maxValue: 80000,
-          dataSource: 'Activité par praticien · 1 source',
-          col: 5, row: 1, width: 8, height: 6,
-        },
-        {
-          id: 'w3',
-          kind: 'table',
-          title: 'Détail activité',
-          columns: ['Praticien', 'Montant'],
-          rows: [
-            ['Dr. Ben Ali', '68 000 TND'],
-            ['Dr. Trabelsi', '52 000 TND'],
-            ['Dr. Gharbi', '46 000 TND'],
-            ['Dr. Mansour', '30 000 TND'],
-          ],
-          recordCount: 4,
-          dataSource: 'Activité par praticien · 1 source',
-          col: 1, row: 7, width: 12, height: 6,
-        },
+        { id: 'w1', kind: 'kpi', title: 'RDV du jour', queryId: 'q-activite-praticien', kpiFormat: 'integer', col: 1, row: 1, width: 3, height: 3 },
+        { id: 'w2', kind: 'bar', title: 'CA par praticien', queryId: 'q-activite-praticien', col: 4, row: 1, width: 9, height: 6 },
+        { id: 'w3', kind: 'table', title: 'Détail activité', queryId: 'q-activite-praticien', col: 1, row: 7, width: 12, height: 6 },
       ],
     },
   };
 
+  private metas: DashboardMeta[] = [
+    {
+      id: '1', name: 'Tableau de bord RH', description: 'Effectifs, absences et masse salariale.',
+      access: 'Privé', updatedAt: daysAgo(7), createdAt: daysAgo(19), owner: 'Vous', tags: ['RH'],
+      favorite: false, archived: false, shared: false, color: '#7c3aed',
+    },
+    {
+      id: '2', name: 'Suivi de trésorerie', description: 'Vue consolidée du CA, des encours et du recouvrement.',
+      access: 'Organisation', updatedAt: daysAgo(8), createdAt: daysAgo(49), owner: 'Vous', tags: ['Finance', 'Trésorerie'],
+      favorite: true, archived: false, shared: false, color: '#2563eb',
+    },
+    {
+      id: '3', name: 'Suivi des ventes', description: 'Performance commerciale par région et par secteur.',
+      access: 'Groupe', updatedAt: daysAgo(11), createdAt: daysAgo(40), owner: 'Vous', tags: ['Ventes'],
+      favorite: false, archived: false, shared: false, color: '#16a34a',
+    },
+    {
+      id: '4', name: 'Activité cabinet dentaire', description: "Activité des praticiens et chiffre d'affaires HealthPilot.",
+      access: 'Utilisateurs désignés', updatedAt: daysAgo(9), createdAt: daysAgo(61), owner: 'Dr. Trabelsi', tags: ['Santé'],
+      favorite: true, archived: false, shared: true, color: '#d97706',
+    },
+  ];
+
+  /** Modèles de départ proposés à la création → tableau de bord de démonstration copié. */
+  private readonly templates: Record<string, DashboardConfig> = {
+    treasury: structuredClone(this.dashboards['2']),
+    sales: structuredClone(this.dashboards['3']),
+    hr: structuredClone(this.dashboards['1']),
+  };
+
+  /** Cartes de la liste d'accueil (tableau stable, reconstruit à chaque modification). */
+  summaries: DashboardSummary[] = [];
+
   constructor() {
     this.load();
+    this.refresh();
   }
 
-  /** Recharge les modifications enregistrées par l'utilisateur (widgets + statut). */
+  // ---------- Stockage ----------
+
   private load(): void {
     try {
       const raw = localStorage.getItem(this.STORAGE_KEY);
       if (!raw) return;
-      const saved = JSON.parse(raw) as Record<string, { widgets: DashboardWidget[]; status: string }>;
-      for (const id of Object.keys(saved)) {
-        const d = this.dashboards[id];
-        if (d && saved[id]) {
-          d.widgets = saved[id].widgets;
-          d.status = saved[id].status;
-        }
+      const saved = JSON.parse(raw) as {
+        configs?: Record<string, DashboardConfig>;
+        metas?: DashboardMeta[];
+      };
+      if (saved.configs && Array.isArray(saved.metas)) {
+        this.dashboards = saved.configs;
+        this.metas = saved.metas;
       }
     } catch {
       /* stockage indisponible ou corrompu : on garde les données par défaut */
@@ -349,31 +273,142 @@ export class DashboardDataService {
 
   private persist(): void {
     try {
-      const out: Record<string, { widgets: DashboardWidget[]; status: string }> = {};
-      for (const id of Object.keys(this.dashboards)) {
-        out[id] = { widgets: this.dashboards[id].widgets, status: this.dashboards[id].status };
-      }
-      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(out));
+      localStorage.setItem(
+        this.STORAGE_KEY,
+        JSON.stringify({ configs: this.dashboards, metas: this.metas })
+      );
     } catch {
       /* ignore */
     }
   }
 
+  private commit(): void {
+    this.persist();
+    this.refresh();
+  }
+
+  private touch(id: string): void {
+    const m = this.metas.find((x) => x.id === id);
+    if (m) m.updatedAt = new Date().toISOString();
+  }
+
+  /** Reconstruit les cartes de l'accueil (nombre de widgets, statut, date relative). */
+  refresh(): void {
+    this.summaries = this.metas.map((m) => {
+      const config = this.dashboards[m.id];
+      return {
+        ...m,
+        status: config?.status === 'Brouillon' ? 'Brouillon' : undefined,
+        widgets: config ? config.widgets.length : 0,
+        updated: relativeLabel(m.updatedAt),
+      };
+    });
+  }
+
+  // ---------- Lecture ----------
+
   getDashboard(id: string): DashboardConfig | undefined {
     return this.dashboards[id];
   }
 
-  updateDashboardWidgets(id: string, widgets: DashboardWidget[]): void {
-    if (this.dashboards[id]) {
-      this.dashboards[id].widgets = widgets;
-      this.persist();
-    }
+  // ---------- Création, duplication, suppression ----------
+
+  createDashboard(input: { name?: string; description?: string; color?: string; template?: string }): DashboardSummary {
+    const id = 'd-' + crypto.randomUUID();
+    const name = input.name?.trim() || 'Nouveau tableau de bord';
+    const model = this.templates[input.template ?? ''];
+    const base: Omit<DashboardConfig, 'id' | 'name' | 'status'> = model
+      ? structuredClone(model)
+      : { columns: 12, density: 'compact', refreshSeconds: 0, filters: [], widgets: [] };
+    this.dashboards[id] = { ...base, id, name, status: 'Brouillon' };
+    this.metas.unshift({
+      id,
+      name,
+      description: input.description?.trim() ?? '',
+      access: 'Privé',
+      updatedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      owner: 'Vous',
+      tags: [],
+      favorite: false,
+      archived: false,
+      shared: false,
+      color: input.color || '#2563eb',
+    });
+    this.commit();
+    return this.summaries.find((s) => s.id === id)!;
   }
 
-  updateDashboardStatus(id: string, status: string): void {
-    if (this.dashboards[id]) {
-      this.dashboards[id].status = status;
-      this.persist();
-    }
+  duplicateDashboard(id: string): void {
+    const src = this.dashboards[id];
+    const meta = this.metas.find((m) => m.id === id);
+    if (!src || !meta) return;
+
+    const copyId = 'd-' + crypto.randomUUID();
+    const copy: DashboardConfig = JSON.parse(JSON.stringify(src));
+    copy.id = copyId;
+    copy.name = src.name + ' (copie)';
+    copy.status = 'Brouillon';
+    this.dashboards[copyId] = copy;
+    this.metas.unshift({
+      ...meta,
+      id: copyId,
+      name: copy.name,
+      access: 'Privé',
+      owner: 'Vous',
+      shared: false,
+      favorite: false,
+      archived: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    this.commit();
+  }
+
+  deleteDashboard(id: string): void {
+    delete this.dashboards[id];
+    this.metas = this.metas.filter((m) => m.id !== id);
+    this.commit();
+  }
+
+  // ---------- Modifications ----------
+
+  toggleFavorite(id: string): void {
+    const m = this.metas.find((x) => x.id === id);
+    if (!m) return;
+    m.favorite = !m.favorite;
+    this.commit();
+  }
+
+  toggleArchive(id: string): void {
+    const m = this.metas.find((x) => x.id === id);
+    if (!m) return;
+    m.archived = !m.archived;
+    this.commit();
+  }
+
+  updateAccess(id: string, access: string): void {
+    const m = this.metas.find((x) => x.id === id);
+    if (!m) return;
+    m.access = access;
+    this.touch(id);
+    this.commit();
+  }
+
+  /** Enregistre le travail de l'éditeur (nom, statut, widgets, filtres, réglages). */
+  saveDashboard(config: DashboardConfig): void {
+    if (!this.dashboards[config.id]) return;
+    this.dashboards[config.id] = structuredClone(config);
+    const m = this.metas.find((x) => x.id === config.id);
+    if (m) m.name = config.name;
+    this.touch(config.id);
+    this.commit();
+  }
+
+  /** Nombre de widgets qui utilisent une requête, tous tableaux de bord confondus. */
+  countWidgetsUsing(queryId: string): number {
+    return Object.values(this.dashboards)
+      .flatMap((d) => d.widgets)
+      .filter((w) => w.queryId === queryId).length;
   }
 }

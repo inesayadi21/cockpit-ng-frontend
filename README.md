@@ -57,3 +57,27 @@ Angular CLI does not come with an end-to-end testing framework by default. You c
 ## Additional Resources
 
 For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+
+## Architecture (CockpitNG)
+
+```
+demo-data.ts  →  query-engine.ts  →  widget-content  →  visionneuse / éditeur
+(les données)    (filtre, joint,     (dessine les 10     (pages)
+                  calcule, agrège)    types de widgets)
+```
+
+- **Un widget ne contient aucun chiffre** : il désigne une requête (`queryId`), exécutée à l'affichage.
+- `services/demo-data.ts` : données de **démonstration**, à remplacer par des appels au backend.
+- `services/query-engine.ts` : fonctions pures, sans Angular. Toute règle de calcul est ici.
+- `services/dashboard-filters.ts` : traduit les filtres de l'écran pour le moteur.
+- `services/dashboard-layout.ts` : placement sur la grille et résolution des collisions.
+- `components/widget-content` : seul endroit où l'on dessine un widget.
+
+### Pièges connus
+
+- L'application tourne **sans zone.js** : après un `setTimeout`/`setInterval`, utiliser un signal ou `markForCheck()`.
+- Un widget se **remplace** (`{ ...w, title }`), il ne se modifie jamais sur place, sinon il n'est pas redessiné.
+- `*ngFor` sur une liste recalculée à chaque affichage : toujours mettre un `trackBy`
+  (sinon perte du focus, voire erreur NG0103 avec des `<option>`).
+- Tout est enregistré dans le `localStorage` du navigateur (clés `cockpitng.*`). Si la forme des données change,
+  augmenter le numéro de version de la clé.

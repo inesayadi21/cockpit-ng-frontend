@@ -11,7 +11,7 @@ import { FormsModule } from '@angular/forms';
 export class NewDashboardModal {
   @Input() open: boolean = false;
   @Output() close = new EventEmitter<void>();
-  @Output() create = new EventEmitter<any>();
+  @Output() create = new EventEmitter<{ name: string; description: string; color: string; template: string }>();
 
   name: string = '';
   description: string = '';

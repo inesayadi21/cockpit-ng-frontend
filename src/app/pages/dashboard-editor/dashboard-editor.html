@@ -1,27 +1,34 @@
-<div class="editor-page">
+<div class="not-found" *ngIf="!config">
+  <p>Ce tableau de bord est introuvable. Il a peut-être été supprimé.</p>
+  <button class="btn-primary" (click)="goBack()">Retour aux tableaux de bord</button>
+</div>
+
+<div class="editor-page" *ngIf="config as cfg">
   <div class="editor-topbar">
     <button class="back-btn" (click)="goBack()">
       <lucide-icon name="arrow-left" [size]="16"></lucide-icon>
       Retour
     </button>
 
-    <span class="bar-divider"></span>
+    <span class="bar-divider" [style.background-color]="color"></span>
 
-    <span class="dashboard-title">{{ dashboardName }}</span>
-    <span class="badge">{{ status }}</span>
+    <input class="dashboard-title" aria-label="Nom du tableau de bord"
+           [ngModel]="cfg.name" (ngModelChange)="patchConfig({ name: $event })" />
+    <span class="badge" [class.published]="cfg.status === 'Publié'">{{ cfg.status }}</span>
+    <span class="unsaved" *ngIf="dirty">Modifications non enregistrées</span>
 
     <div class="topbar-actions">
-      <button class="btn-icon">
+      <button class="btn-icon" (click)="showSettings = true">
         <lucide-icon name="settings" [size]="15"></lucide-icon>
         Paramètres
       </button>
-      <button class="btn-icon">
+      <button class="btn-icon" (click)="onPreview()">
         <lucide-icon name="eye" [size]="15"></lucide-icon>
         Aperçu
       </button>
       <button class="btn-secondary" (click)="onSave()">
         <lucide-icon name="save" [size]="15"></lucide-icon>
-        Enregistrer
+        {{ justSaved ? 'Enregistré ✓' : 'Enregistrer' }}
       </button>
       <button class="btn-primary" (click)="onPublish()">
         <lucide-icon name="cloud-upload" [size]="15"></lucide-icon>
@@ -39,7 +46,8 @@
         [(ngModel)]="searchQuery"
         class="widget-search" />
 
-      <div
+      <button
+        type="button"
         class="widget-item"
         *ngFor="let w of filteredWidgetTypes"
         (click)="addWidgetFromCatalog(w)">
@@ -50,95 +58,44 @@
           <div class="widget-name">{{ w.name }}</div>
           <div class="widget-desc">{{ w.desc }}</div>
         </div>
-      </div>
+      </button>
+      <p class="hint" *ngIf="!filteredWidgetTypes.length">Aucun widget ne correspond.</p>
     </div>
 
     <div class="canvas-area">
       <div class="canvas-header">
         <strong>Canvas de composition</strong>
         <p>Glissez la poignée d'un widget, puis utilisez ses bords ou son coin pour le redimensionner.</p>
-        <span class="canvas-info">12 colonnes · {{ canvasWidgets.length }} widget{{ canvasWidgets.length > 1 ? 's' : '' }}</span>
+        <span class="canvas-info">{{ cfg.columns }} colonnes · {{ cfg.widgets.length }} widget{{ cfg.widgets.length > 1 ? 's' : '' }}</span>
       </div>
 
-      <div class="canvas-grid" #canvasGrid>
+      <div class="canvas-grid" #canvasGrid [style.--columns]="cfg.columns" [style.gap.px]="gap">
+        <p class="grid-empty" *ngIf="!cfg.widgets.length">
+          Grille vide : cliquez sur un widget du catalogue pour l'ajouter.
+        </p>
         <div
           class="canvas-widget"
-          *ngFor="let w of canvasWidgets"
-          [class.selected]="selectedWidget === w"
+          *ngFor="let w of cfg.widgets; trackBy: trackById"
+          [class.selected]="selectedId === w.id"
           [style.grid-column]="w.col + ' / span ' + w.width"
           [style.grid-row]="w.row + ' / span ' + w.height"
-          (click)="selectWidget(w)">
+          (click)="selectedId = w.id">
 
           <div class="widget-card-header">
             <span class="drag-handle" (mousedown)="startDrag($event, w)">
               <lucide-icon name="grip-vertical" [size]="14" color="#9ca3af"></lucide-icon>
             </span>
             <span class="widget-card-title">{{ w.title }}</span>
-            <div class="widget-card-header-actions">
-              <lucide-icon name="table" [size]="13" color="#9ca3af"></lucide-icon>
-              <lucide-icon name="download" [size]="13" color="#9ca3af"></lucide-icon>
-              <lucide-icon name="maximize-2" [size]="13" color="#9ca3af"></lucide-icon>
+          </div>
+
+          <div class="widget-card-body"><app-widget-content [widget]="w" /></div>
+
+          <ng-container *ngIf="w.options?.showFooter !== false">
+            <div class="widget-card-footer" *ngIf="store.find(w.queryId) as q">
+              <span>{{ q.name }}</span>
+              <span>{{ sourceSummary(q) }}</span>
             </div>
-          </div>
-
-          <!-- KPI -->
-          <div class="widget-card-body" *ngIf="w.kind === 'kpi' && hasDataSource(w)">
-            <div class="kpi-value">{{ w.value }}</div>
-            <div class="kpi-trend" *ngIf="w.trend !== null" [class.positive]="w.trend >= 0">
-              <lucide-icon name="trending-up" [size]="12"></lucide-icon>
-              {{ w.trend }}% <span class="trend-label">{{ w.trendLabel }}</span>
-            </div>
-          </div>
-
-          <!-- Donut -->
-          <div class="widget-card-body donut-body" *ngIf="w.kind === 'donut' && hasDataSource(w) && w.data.length">
-            <div class="donut-chart" [style.background]="getDonutGradient(w)">
-              <div class="donut-hole"></div>
-            </div>
-            <div class="donut-legend">
-              <div class="legend-row" *ngFor="let d of w.data">
-                <span class="legend-dot" [style.background]="d.color"></span>
-                <span class="legend-label">{{ d.label }}</span>
-                <span class="legend-value">{{ d.value }} %</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Bar -->
-          <div class="widget-card-body bar-body" *ngIf="w.kind === 'bar' && hasDataSource(w) && w.data.length">
-            <div class="bar-chart">
-              <div class="bar-col" *ngFor="let d of w.data">
-                <div class="bar-fill" [style.height.%]="(d.value / w.maxValue) * 100"></div>
-                <span class="bar-label">{{ d.label }}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Table -->
-          <div class="widget-card-body table-body" *ngIf="w.kind === 'table' && hasDataSource(w) && w.rows.length">
-            <table class="data-table">
-              <thead>
-                <tr><th *ngFor="let col of w.columns">{{ col }}</th></tr>
-              </thead>
-              <tbody>
-                <tr *ngFor="let row of w.rows">
-                  <td *ngFor="let cell of row">{{ cell }}</td>
-                </tr>
-              </tbody>
-            </table>
-            <p class="record-count">{{ w.recordCount }} enregistrements</p>
-          </div>
-
-          <!-- Vide / pas de données -->
-          <div
-            class="widget-card-body empty-body"
-            *ngIf="!hasDataSource(w) || (w.kind === 'donut' && !w.data.length) || (w.kind === 'bar' && !w.data.length) || (w.kind === 'table' && !w.rows.length) || w.kind === 'empty'">
-            <span class="empty-text">Aucune source de données associée</span>
-          </div>
-
-          <div class="widget-card-footer">
-            <span>{{ w.dataSource }}</span>
-          </div>
+          </ng-container>
 
          <span class="handle handle-x" title="Largeur" (mousedown)="startResize($event, w, 'resize-x')">↔</span>
          <span class="handle handle-y" title="Hauteur" (mousedown)="startResize($event, w, 'resize-y')">↕</span>
@@ -149,13 +106,13 @@
       </div>
     </div>
 
-    <div class="config-panel" *ngIf="selectedWidget">
+    <div class="config-panel" *ngIf="selectedWidget as w">
       <div class="config-header">
         <div>
-          <div class="config-title">{{ selectedWidget.title }}</div>
+          <div class="config-title">{{ w.title }}</div>
           <div class="config-subtitle">Configuration du widget</div>
         </div>
-        <button class="delete-btn" (click)="deleteWidget(selectedWidget)">
+        <button class="delete-btn" aria-label="Supprimer le widget" (click)="deleteWidget(w)">
           <lucide-icon name="trash-2" [size]="16"></lucide-icon>
         </button>
       </div>
@@ -163,31 +120,24 @@
       <div class="config-section">
         <div class="section-row">
           <span class="section-label-inline">DISPOSITION</span>
-          <span class="grid-info">Grille 12 col.</span>
+          <span class="grid-info">Grille {{ cfg.columns }} col.</span>
         </div>
-
         <div class="field-row">
-          <div class="field">
-            <label>Colonne</label>
-            <input type="number" [(ngModel)]="selectedWidget.col" />
-          </div>
-          <div class="field">
-            <label>Ligne</label>
-            <input type="number" [(ngModel)]="selectedWidget.row" />
-          </div>
+          <label class="field">Colonne
+            <input type="number" min="1" [max]="cfg.columns" [ngModel]="w.col" (ngModelChange)="patchLayout('col', $event)" />
+          </label>
+          <label class="field">Ligne
+            <input type="number" min="1" [ngModel]="w.row" (ngModelChange)="patchLayout('row', $event)" />
+          </label>
         </div>
-
         <div class="field-row">
-          <div class="field">
-            <label>Largeur</label>
-            <input type="number" [(ngModel)]="selectedWidget.width" />
-          </div>
-          <div class="field">
-            <label>Hauteur</label>
-            <input type="number" [(ngModel)]="selectedWidget.height" />
-          </div>
+          <label class="field">Largeur
+            <input type="number" min="1" [max]="cfg.columns" [ngModel]="w.width" (ngModelChange)="patchLayout('width', $event)" />
+          </label>
+          <label class="field">Hauteur
+            <input type="number" min="1" [ngModel]="w.height" (ngModelChange)="patchLayout('height', $event)" />
+          </label>
         </div>
-
         <p class="hint">Les collisions sont réorganisées automatiquement.</p>
       </div>
 
@@ -200,30 +150,120 @@
         </button>
       </div>
 
+      <!-- Données -->
       <div class="config-body" *ngIf="activeConfigTab === 'donnees'">
-        <label class="field-label">TITRE</label>
-        <input type="text" [(ngModel)]="selectedWidget.title" class="full-input" />
+        <label class="field-label" for="w-title">TITRE</label>
+        <input id="w-title" type="text" class="full-input" [ngModel]="w.title" (ngModelChange)="patch({ title: $event })" />
 
-        <label class="field-label">SOURCE DE DONNÉES (REQUÊTE)</label>
-        <select [(ngModel)]="selectedWidget.dataSource" class="full-input">
-          <option *ngFor="let opt of dataSourceOptions" [value]="opt">{{ opt }}</option>
-        </select>
+        <label class="field-label" for="w-desc">DESCRIPTION</label>
+        <input id="w-desc" type="text" class="full-input" placeholder="Aide affichée au survol du titre"
+               [ngModel]="w.description" (ngModelChange)="patch({ description: $event })" />
 
-        <!-- Champs spécifiques au KPI -->
-        <ng-container *ngIf="selectedWidget.kind === 'kpi'">
-          <label class="field-label">VALEUR</label>
-          <input type="text" [(ngModel)]="selectedWidget.value" class="full-input" />
+        <ng-container *ngIf="w.kind === 'text'; else withQuery">
+          <label class="field-label" for="w-text">CONTENU</label>
+          <textarea id="w-text" rows="5" class="full-input" [ngModel]="w.text" (ngModelChange)="patch({ text: $event })"></textarea>
+        </ng-container>
 
-          <label class="field-label">TENDANCE (%)</label>
-          <input type="number" [(ngModel)]="selectedWidget.trend" class="full-input" />
+        <ng-template #withQuery>
+          <label class="field-label" for="w-query">SOURCE DE DONNÉES (REQUÊTE)</label>
+          <select id="w-query" class="full-input" [ngModel]="w.queryId ?? ''"
+                  (ngModelChange)="patch({ queryId: $event || undefined, filters: [] })">
+            <option value="">— Aucune —</option>
+            <option *ngFor="let q of store.queries()" [value]="q.id">{{ q.name }} · {{ sourceSummary(q) }}</option>
+          </select>
+        </ng-template>
 
-          <label class="field-label">LIBELLÉ DE LA TENDANCE</label>
-          <input type="text" [(ngModel)]="selectedWidget.trendLabel" class="full-input" />
+        <ng-container *ngIf="w.kind === 'kpi'">
+          <label class="field-label" for="w-format">FORMAT DE LA VALEUR</label>
+          <select id="w-format" class="full-input" [ngModel]="w.kpiFormat" (ngModelChange)="patch({ kpiFormat: $event })">
+            <option value="amount">Somme</option>
+            <option value="percent">Pourcentage de l'objectif</option>
+            <option value="integer">Nombre d'enregistrements</option>
+          </select>
+        </ng-container>
+
+        <ng-container *ngIf="w.kind === 'gauge' || w.kpiFormat === 'percent'">
+          <label class="field-label" for="w-target">OBJECTIF</label>
+          <input id="w-target" type="number" min="1" class="full-input" [ngModel]="w.target"
+                 (ngModelChange)="patch({ target: $event > 0 ? $event : undefined })" />
         </ng-container>
       </div>
 
-      <div class="config-body placeholder" *ngIf="activeConfigTab !== 'donnees'">
-        Bientôt disponible.
+      <!-- Affichage -->
+      <div class="config-body" *ngIf="activeConfigTab === 'affichage'">
+        <ng-container *ngIf="['kpi', 'bar', 'line', 'heatmap'].includes(w.kind)">
+          <span class="field-label">COULEUR</span>
+          <div class="swatches">
+            <button *ngFor="let col of colors" type="button" class="swatch" [style.background]="col"
+                    [class.active]="w.options?.color === col" [attr.aria-label]="'Couleur ' + col"
+                    (click)="patchOptions({ color: col })"></button>
+            <button type="button" class="swatch-reset" (click)="patchOptions({ color: undefined })">Par défaut</button>
+          </div>
+        </ng-container>
+
+        <label class="check">
+          <input type="checkbox" [ngModel]="w.options?.showTitle !== false" (ngModelChange)="patchOptions({ showTitle: $event })" />
+          Afficher le titre
+        </label>
+        <label class="check" *ngIf="w.kind !== 'text'">
+          <input type="checkbox" [ngModel]="w.options?.showFooter !== false" (ngModelChange)="patchOptions({ showFooter: $event })" />
+          Afficher la source en pied de widget
+        </label>
+        <label class="check" *ngIf="w.kind === 'kpi'">
+          <input type="checkbox" [ngModel]="w.options?.showTrend !== false" (ngModelChange)="patchOptions({ showTrend: $event })" />
+          Afficher la tendance (données mensuelles)
+        </label>
+        <label class="check" *ngIf="['pie', 'donut', 'stacked'].includes(w.kind)">
+          <input type="checkbox" [ngModel]="w.options?.showLegend !== false" (ngModelChange)="patchOptions({ showLegend: $event })" />
+          Afficher la légende
+        </label>
+        <label class="check" *ngIf="['bar', 'line', 'heatmap'].includes(w.kind)">
+          <input type="checkbox" [ngModel]="!!w.options?.showValues" (ngModelChange)="patchOptions({ showValues: $event })" />
+          Afficher les valeurs
+        </label>
+        <p class="hint">En consultation, un widget sans titre n'affiche pas non plus ses boutons d'action.</p>
+      </div>
+
+      <!-- Filtres -->
+      <div class="config-body" *ngIf="activeConfigTab === 'filtres'">
+        <p class="hint">
+          Filtres propres à ce widget, en plus des filtres globaux. Sur un même champ, c'est le filtre du widget qui compte.
+        </p>
+        <p class="hint" *ngIf="!fieldsOf(w).length"><strong>Associez d'abord une requête dans l'onglet Données.</strong></p>
+
+        <div class="own-filter" *ngFor="let f of w.filters; let i = index; trackBy: trackByIndex">
+          <select class="full-input" aria-label="Champ" [ngModel]="f.fieldId" (ngModelChange)="setFilter(w, i, { fieldId: $event })">
+            <option *ngFor="let field of fieldsOf(w); trackBy: trackById" [value]="field.id">{{ field.label }}</option>
+          </select>
+          <select class="full-input" aria-label="Opérateur" [ngModel]="f.operator" (ngModelChange)="setFilter(w, i, { operator: $event })">
+            <option *ngFor="let o of filterOperators" [value]="o.value">{{ o.label }}</option>
+          </select>
+          <input class="full-input" type="text" placeholder="Valeur" aria-label="Valeur"
+                 [ngModel]="f.value" (ngModelChange)="setFilter(w, i, { value: $event })" />
+          <button class="delete-btn" aria-label="Supprimer le filtre" (click)="removeFilter(w, i)">
+            <lucide-icon name="trash-2" [size]="14"></lucide-icon>
+          </button>
+        </div>
+        <button class="btn-secondary" *ngIf="fieldsOf(w).length" (click)="addFilter(w)">+ Ajouter un filtre</button>
+      </div>
+
+      <!-- Interactions -->
+      <div class="config-body" *ngIf="activeConfigTab === 'interactions'">
+        <label class="field-label" for="w-nav">LIEN DE NAVIGATION (AU CLIC)</label>
+        <select id="w-nav" class="full-input" [ngModel]="w.navigateTo ?? ''" (ngModelChange)="patch({ navigateTo: $event || undefined })">
+          <option value="">— Aucun —</option>
+          <option *ngFor="let d of otherDashboards; trackBy: trackById" [value]="d.id">{{ d.name }}</option>
+        </select>
+        <ng-container *ngIf="w.kind !== 'text'">
+          <label class="check">
+            <input type="checkbox" [ngModel]="w.options?.allowRawData !== false" (ngModelChange)="patchOptions({ allowRawData: $event })" />
+            Autoriser « Voir les données »
+          </label>
+          <label class="check">
+            <input type="checkbox" [ngModel]="w.options?.allowExport !== false" (ngModelChange)="patchOptions({ allowExport: $event })" />
+            Autoriser l'export
+          </label>
+        </ng-container>
       </div>
     </div>
 
@@ -232,3 +272,7 @@
     </div>
   </div>
 </div>
+
+@if (showSettings && config) {
+  <app-dashboard-settings-modal [config]="config" (closed)="showSettings = false" (saved)="onSettingsSaved($event)" />
+}

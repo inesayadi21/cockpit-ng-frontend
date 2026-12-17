@@ -1,0 +1,15 @@
+:host { display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 0; }
+.search { height: 28px; flex-shrink: 0; border: 1px solid #cfd4da; border-radius: 6px; padding: 0 10px; font-size: 12px; }
+.scroll { flex: 1; min-height: 0; overflow: auto; border: 1px solid #e3e6ea; border-radius: 6px; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { position: sticky; top: 0; background: #f6f7f9; text-align: left; border-bottom: 1px solid #e3e6ea; }
+th button { display: inline-flex; gap: 4px; background: none; border: 0; padding: 6px 8px; font-size: 11px; font-weight: 600; color: #4a5058; cursor: pointer; white-space: nowrap; }
+th span { color: #b4bac2; }
+th span.on { color: #2563eb; }
+td { padding: 6px 8px; border-bottom: 1px solid #eceef1; color: #1a1d21; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.none { text-align: center; color: #6b7280; }
+.foot { display: flex; align-items: center; gap: 8px; flex-shrink: 0; font-size: 11px; color: #6b7280; }
+.foot select { margin-left: auto; height: 24px; border: 1px solid #e3e6ea; border-radius: 4px; font-size: 11px; background: white; }
+.foot button { width: 24px; height: 24px; border: 1px solid #e3e6ea; border-radius: 4px; background: white; cursor: pointer; }
+.foot button:disabled { opacity: 0.4; cursor: default; }

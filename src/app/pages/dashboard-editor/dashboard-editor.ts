@@ -1,15 +1,26 @@
-import { Component, ElementRef, HostListener, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, inject, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
 import {
+  DashboardConfig,
   DashboardDataService,
   DashboardWidget,
-  DonutWidget,
+  WidgetKind,
+  WidgetOptions,
 } from '../../services/dashboard-data';
+import { findFreePlace, resolveCollisions } from '../../services/dashboard-layout';
+import { queryFields, sourceSummary } from '../../services/query-engine';
+import { QueryStore } from '../../services/query-store';
+import { DataField, FilterOperator, RuntimeFilter } from '../../models/query';
+import { CHART_COLORS, WidgetContent } from '../../components/widget-content/widget-content';
+import { DashboardSettingsModal } from '../../components/dashboard-settings-modal/dashboard-settings-modal';
 
 interface WidgetType {
+  kind: WidgetKind;
+  width: number;
+  height: number;
   icon: string;
   name: string;
   desc: string;
@@ -20,56 +31,58 @@ type DragMode = 'move' | 'resize' | 'resize-x' | 'resize-y' | null;
 @Component({
   selector: 'app-dashboard-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule],
+  imports: [CommonModule, FormsModule, LucideAngularModule, WidgetContent, DashboardSettingsModal],
   templateUrl: './dashboard-editor.html',
   styleUrl: './dashboard-editor.css',
 })
 export class DashboardEditor {
   @ViewChild('canvasGrid') canvasGridRef!: ElementRef<HTMLDivElement>;
 
-  dashboardId: string | null = null;
-  dashboardName: string = 'Nouveau tableau de bord';
-  status: string = 'Brouillon';
+  readonly store = inject(QueryStore);
+  private cdr = inject(ChangeDetectorRef);
 
-  readonly GRID_COLUMNS = 12;
+  /** Copie de travail : la version enregistrée ne change qu'au clic sur « Enregistrer ». */
+  config: DashboardConfig | null = null;
+  color = '#2563eb';
+  showSettings = false;
+  justSaved = false;
+  dirty = false;
+
   readonly ROW_HEIGHT = 40;
-  readonly ROW_GAP = 8;
-
-  widgetTypes: WidgetType[] = [
-    { icon: 'gauge', name: 'Indicateur (KPI)', desc: 'Valeur unique avec tendance.' },
-    { icon: 'bar-chart-3', name: 'Graphique en barres', desc: 'Comparaison entre catégories.' },
-    { icon: 'layers', name: 'Barres empilées', desc: "Composition d'un total." },
-    { icon: 'line-chart', name: 'Graphique en courbes', desc: 'Évolution dans le temps.' },
-    { icon: 'pie-chart', name: 'Graphique circulaire', desc: 'Répartition proportionnelle.' },
-    { icon: 'circle', name: 'Graphique en anneau', desc: 'Répartition + valeur centrale.' },
-    { icon: 'flame', name: 'Carte de chaleur', desc: 'Intensité sur une grille.' },
-    { icon: 'target', name: 'Jauge', desc: "Atteinte d'un objectif." },
-    { icon: 'table', name: 'Tableau de données', desc: 'Données tabulaires détaillées.' },
-    { icon: 'file-text', name: 'Texte / Remarque', desc: 'Contenu textuel libre.' },
+  readonly colors = CHART_COLORS;
+  readonly sourceSummary = sourceSummary;
+  readonly filterOperators: { value: FilterOperator; label: string }[] = [
+    { value: 'eq', label: 'égal à' },
+    { value: 'neq', label: 'différent de' },
+    { value: 'contains', label: 'contient' },
+    { value: 'gt', label: 'supérieur à' },
+    { value: 'lt', label: 'inférieur à' },
   ];
 
-  // Correspondance icône du catalogue -> type réel de widget
-  private kindMap: Record<string, DashboardWidget['kind']> = {
-    'gauge': 'kpi',
-    'bar-chart-3': 'bar',
-    'pie-chart': 'donut',
-    'circle': 'donut',
-    'table': 'table',
-  };
-
-  dataSourceOptions: string[] = [
-    '— Aucune —',
-    "Chiffre d'affaires mensuel par client · 1 source",
-    'Encours clients · 1 source',
-    'Répartition CA par secteur · 1 source',
-    'Activité par praticien · 1 source',
-    'CA & encaissements par client · 3 sources · 2 transformations',
+  widgetTypes: WidgetType[] = [
+    { kind: 'kpi', width: 3, height: 3, icon: 'gauge', name: 'Indicateur (KPI)', desc: 'Valeur unique avec tendance.' },
+    { kind: 'bar', width: 5, height: 6, icon: 'bar-chart-3', name: 'Graphique en barres', desc: 'Comparaison entre catégories.' },
+    { kind: 'stacked', width: 5, height: 6, icon: 'layers', name: 'Barres empilées', desc: "Composition d'un total." },
+    { kind: 'line', width: 6, height: 5, icon: 'line-chart', name: 'Graphique en courbes', desc: 'Évolution dans le temps.' },
+    { kind: 'pie', width: 4, height: 5, icon: 'pie-chart', name: 'Graphique circulaire', desc: 'Répartition proportionnelle.' },
+    { kind: 'donut', width: 4, height: 5, icon: 'circle', name: 'Graphique en anneau', desc: 'Répartition + valeur centrale.' },
+    { kind: 'heatmap', width: 6, height: 6, icon: 'flame', name: 'Carte de chaleur', desc: 'Intensité sur une grille.' },
+    { kind: 'gauge', width: 3, height: 4, icon: 'target', name: 'Jauge', desc: "Atteinte d'un objectif." },
+    { kind: 'table', width: 7, height: 6, icon: 'table', name: 'Tableau de données', desc: 'Données tabulaires détaillées.' },
+    { kind: 'text', width: 4, height: 3, icon: 'file-text', name: 'Texte / Remarque', desc: 'Contenu textuel libre.' },
   ];
 
   searchQuery: string = '';
 
-  canvasWidgets: DashboardWidget[] = [];
-  selectedWidget: DashboardWidget | null = null;
+  selectedId: string | null = null;
+
+  get selectedWidget(): DashboardWidget | null {
+    return this.config?.widgets.find((w) => w.id === this.selectedId) ?? null;
+  }
+
+  get gap(): number {
+    return { compact: 8, normal: 12, airy: 18 }[this.config?.density ?? 'compact'];
+  }
 
   activeConfigTab: string = 'donnees';
   configTabs = [
@@ -82,12 +95,10 @@ export class DashboardEditor {
   // --- Drag & resize state ---
   private dragMode: DragMode = null;
   private dragWidget: DashboardWidget | null = null;
+  /** Positions au début du geste : les voisins reprennent leur place si on s'éloigne. */
+  private dragOrigin: DashboardWidget[] = [];
   private dragStartX = 0;
   private dragStartY = 0;
-  private dragStartCol = 0;
-  private dragStartRow = 0;
-  private dragStartWidth = 0;
-  private dragStartHeight = 0;
 
   constructor(
     private route: ActivatedRoute,
@@ -96,37 +107,64 @@ export class DashboardEditor {
   ) {}
 
   ngOnInit() {
-    this.dashboardId = this.route.snapshot.paramMap.get('id');
-    if (this.dashboardId) {
-      const config = this.dataService.getDashboard(this.dashboardId);
-      if (config) {
-        this.dashboardName = config.name;
-        this.status = config.status || 'Brouillon';
-        // copie profonde pour ne pas modifier la source avant "Enregistrer"
-        this.canvasWidgets = JSON.parse(JSON.stringify(config.widgets));
-        this.selectedWidget = this.canvasWidgets[0] || null;
-      }
-    }
+    const id = this.route.snapshot.paramMap.get('id') ?? '';
+    const stored = this.dataService.getDashboard(id);
+    if (!stored) return;
+    this.config = structuredClone(stored);
+    this.color = this.dataService.summaries.find((s) => s.id === id)?.color ?? this.color;
   }
 
+  // ---------- Barre du haut ----------
+
   goBack() {
+    if (this.dirty && !confirm('Quitter sans enregistrer vos modifications ?')) return;
     this.router.navigate(['/']);
   }
 
-  onSave() {
-    if (this.dashboardId) {
-      this.dataService.updateDashboardWidgets(this.dashboardId, this.canvasWidgets);
-      console.log('Enregistré', this.dashboardId, this.canvasWidgets);
-    }
+  /** Le navigateur demande confirmation si on ferme l'onglet avec du travail non enregistré. */
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent) {
+    if (this.dirty) event.preventDefault();
+  }
+
+  onSave(status?: string) {
+    if (!this.config) return;
+    this.config = {
+      ...this.config,
+      name: this.config.name.trim() || 'Tableau de bord sans nom',
+      status: status ?? this.config.status,
+    };
+    this.dataService.saveDashboard(this.config);
+    this.dirty = false;
+    this.justSaved = true;
+    setTimeout(() => {
+      this.justSaved = false;
+      this.cdr.markForCheck();
+    }, 1500);
   }
 
   onPublish() {
-    this.onSave();
-    this.status = 'Publié';
-    if (this.dashboardId) {
-      this.dataService.updateDashboardStatus(this.dashboardId, 'Publié');
-    }
+    this.onSave('Publié');
   }
+
+  onPreview() {
+    if (!this.config) return;
+    this.onSave();
+    this.router.navigate(['/dashboard', this.config.id]);
+  }
+
+  onSettingsSaved(config: DashboardConfig) {
+    this.showSettings = false;
+    this.patchConfig({ ...config, widgets: resolveCollisions(config.widgets, config.columns) });
+  }
+
+  patchConfig(patch: Partial<DashboardConfig>) {
+    if (!this.config) return;
+    this.config = { ...this.config, ...patch };
+    this.dirty = true;
+  }
+
+  // ---------- Widgets ----------
 
   get filteredWidgetTypes(): WidgetType[] {
     if (!this.searchQuery.trim()) return this.widgetTypes;
@@ -134,140 +172,144 @@ export class DashboardEditor {
     return this.widgetTypes.filter((w) => w.name.toLowerCase().includes(q));
   }
 
-  private getNextPosition(): { col: number; row: number } {
-    const perRow = 2;
-    const widthPerItem = 6;
-    const heightPerItem = 4;
-    const index = this.canvasWidgets.length;
-    const col = (index % perRow) * widthPerItem + 1;
-    const row = Math.floor(index / perRow) * heightPerItem + 1;
-    return { col, row };
-  }
-
   addWidgetFromCatalog(wt: WidgetType) {
-    const pos = this.getNextPosition();
-    const kind = this.kindMap[wt.icon] || 'empty';
-    const id = 'w' + Date.now();
-    const common = {
-      id,
-      title: wt.name,
-      dataSource: '— Aucune —',
-      col: pos.col,
-      row: pos.row,
-      width: 6,
-      height: 4,
-    };
-
-    let newWidget: DashboardWidget;
-    switch (kind) {
-      case 'kpi':
-        newWidget = { ...common, kind: 'kpi', value: '0', trend: null, trendLabel: '' };
-        break;
-      case 'donut':
-        newWidget = { ...common, kind: 'donut', data: [] };
-        break;
-      case 'bar':
-        newWidget = { ...common, kind: 'bar', data: [], maxValue: 100 };
-        break;
-      case 'table':
-        newWidget = { ...common, kind: 'table', columns: [], rows: [], recordCount: 0 };
-        break;
-      default:
-        newWidget = { ...common, kind: 'empty' };
-    }
-
-    this.canvasWidgets.push(newWidget);
-    this.selectedWidget = newWidget;
+    if (!this.config) return;
+    const { widgets, columns } = this.config;
+    const widget = findFreePlace<DashboardWidget>(
+      {
+        id: 'w-' + crypto.randomUUID(),
+        kind: wt.kind,
+        title: wt.name,
+        col: 1,
+        row: 1,
+        width: wt.width,
+        height: wt.height,
+        ...(wt.kind === 'kpi' && { kpiFormat: 'amount' as const }),
+      },
+      widgets,
+      columns,
+    );
+    this.patchConfig({ widgets: [...widgets, widget] });
+    this.selectedId = widget.id;
   }
 
-  selectWidget(w: DashboardWidget) {
-    this.selectedWidget = w;
+  // trackBy donne une identité stable aux éléments des listes : sans lui, Angular recrée le HTML
+  // à chaque affichage (perte du focus, voire boucle infinie avec les <option>).
+  trackByIndex(index: number) {
+    return index;
+  }
+
+  trackById(_: number, w: { id: string }) {
+    return w.id;
   }
 
   deleteWidget(w: DashboardWidget) {
-    this.canvasWidgets = this.canvasWidgets.filter((x) => x.id !== w.id);
-    this.selectedWidget = null;
+    if (!this.config || !confirm(`Supprimer le widget « ${w.title} » ?`)) return;
+    this.patchConfig({ widgets: this.config.widgets.filter((x) => x.id !== w.id) });
+    this.selectedId = null;
   }
 
-  hasDataSource(w: DashboardWidget): boolean {
-    return w.dataSource !== '— Aucune —';
+  /** Remplace le widget sélectionné par une copie modifiée (c'est ce qui déclenche le redessin). */
+  patch(change: Partial<DashboardWidget>) {
+    if (!this.config) return;
+    this.patchConfig({
+      widgets: this.config.widgets.map((w) => (w.id === this.selectedId ? { ...w, ...change } : w)),
+    });
   }
 
-  getDonutGradient(w: DonutWidget): string {
-    const total = w.data.reduce((sum, d) => sum + d.value, 0);
-    if (!total) return '#e5e7eb';
-    let acc = 0;
-    const stops: string[] = [];
-    for (const d of w.data) {
-      const start = (acc / total) * 360;
-      acc += d.value;
-      const end = (acc / total) * 360;
-      stops.push(`${d.color} ${start}deg ${end}deg`);
-    }
-    return `conic-gradient(${stops.join(', ')})`;
+  patchOptions(change: WidgetOptions) {
+    this.patch({ options: { ...this.selectedWidget?.options, ...change } });
   }
 
-  // --- Drag (déplacement) ---
+  patchLayout(key: 'col' | 'row' | 'width' | 'height', value: number | null) {
+    // Champ vidé pendant la saisie : on attend un vrai nombre
+    if (!this.config || !this.selectedId || value === null) return;
+    const widgets = this.config.widgets.map((w) =>
+      w.id === this.selectedId ? { ...w, [key]: value } : w,
+    );
+    this.patchConfig({ widgets: resolveCollisions(widgets, this.config.columns, this.selectedId) });
+  }
+
+  // ---------- Filtres propres au widget ----------
+
+  fieldsOf(w: DashboardWidget): DataField[] {
+    const query = this.store.find(w.queryId);
+    return query ? queryFields(query) : [];
+  }
+
+  addFilter(w: DashboardWidget) {
+    const first = this.fieldsOf(w)[0];
+    if (first) this.patch({ filters: [...(w.filters ?? []), { fieldId: first.id, operator: 'eq', value: '' }] });
+  }
+
+  setFilter(w: DashboardWidget, index: number, change: Partial<RuntimeFilter>) {
+    this.patch({ filters: w.filters?.map((f, i) => (i === index ? { ...f, ...change } : f)) });
+  }
+
+  removeFilter(w: DashboardWidget, index: number) {
+    this.patch({ filters: w.filters?.filter((_, i) => i !== index) });
+  }
+
+  get otherDashboards() {
+    return this.dataService.summaries.filter((d) => d.id !== this.config?.id && !d.archived);
+  }
+
+  // ---------- Déplacement et redimensionnement ----------
+
   startDrag(event: MouseEvent, w: DashboardWidget) {
-    event.preventDefault();
-    event.stopPropagation();
-    this.selectWidget(w);
-    this.dragMode = 'move';
-    this.dragWidget = w;
-    this.dragStartX = event.clientX;
-    this.dragStartY = event.clientY;
-    this.dragStartCol = w.col;
-    this.dragStartRow = w.row;
+    this.startGesture(event, w, 'move');
   }
 
-   // --- Resize (redimensionnement) : coin, bord droit ou bord bas ---
   startResize(
     event: MouseEvent,
     w: DashboardWidget,
     mode: 'resize' | 'resize-x' | 'resize-y' = 'resize'
   ) {
-    event.preventDefault();
-    event.stopPropagation();
-    this.selectWidget(w);
-    this.dragMode = mode;
-    this.dragWidget = w;
-    this.dragStartX = event.clientX;
-    this.dragStartY = event.clientY;
-    this.dragStartWidth = w.width;
-    this.dragStartHeight = w.height;
+    this.startGesture(event, w, mode);
   }
 
-    @HostListener('window:mousemove', ['$event'])
+  private startGesture(event: MouseEvent, w: DashboardWidget, mode: DragMode) {
+    event.preventDefault();
+    event.stopPropagation();
+    this.selectedId = w.id;
+    this.dragMode = mode;
+    this.dragWidget = w;
+    this.dragOrigin = this.config?.widgets ?? [];
+    this.dragStartX = event.clientX;
+    this.dragStartY = event.clientY;
+  }
+
+  @HostListener('window:mousemove', ['$event'])
   onMouseMove(event: MouseEvent) {
-    if (!this.dragMode || !this.dragWidget || !this.canvasGridRef) return;
+    const start = this.dragWidget;
+    if (!this.dragMode || !start || !this.config || !this.canvasGridRef) return;
 
+    const columns = this.config.columns;
     const rect = this.canvasGridRef.nativeElement.getBoundingClientRect();
-    const colWidth = rect.width / this.GRID_COLUMNS;
-    const rowUnit = this.ROW_HEIGHT + this.ROW_GAP;
+    const deltaCol = Math.round((event.clientX - this.dragStartX) / (rect.width / columns));
+    const deltaRow = Math.round((event.clientY - this.dragStartY) / (this.ROW_HEIGHT + this.gap));
 
-    const deltaCol = Math.round((event.clientX - this.dragStartX) / colWidth);
-    const deltaRow = Math.round((event.clientY - this.dragStartY) / rowUnit);
-
+    const next = { ...start };
     if (this.dragMode === 'move') {
-      let newCol = this.dragStartCol + deltaCol;
-      let newRow = this.dragStartRow + deltaRow;
-
-      newCol = Math.max(1, Math.min(newCol, this.GRID_COLUMNS - this.dragWidget.width + 1));
-      newRow = Math.max(1, newRow);
-
-      this.dragWidget.col = newCol;
-      this.dragWidget.row = newRow;
-      return;
+      next.col = start.col + deltaCol;
+      next.row = start.row + deltaRow;
+    }
+    // La largeur ne peut pas dépasser le bord droit de la grille
+    if (this.dragMode === 'resize' || this.dragMode === 'resize-x') {
+      next.width = Math.max(1, Math.min(start.width + deltaCol, columns - start.col + 1));
+    }
+    if (this.dragMode === 'resize' || this.dragMode === 'resize-y') {
+      next.height = Math.max(2, start.height + deltaRow);
     }
 
-    // Redimensionnement : la largeur et/ou la hauteur selon la poignée utilisée
-    if (this.dragMode !== 'resize-y') {
-      const newWidth = this.dragStartWidth + deltaCol;
-      this.dragWidget.width = Math.max(2, Math.min(newWidth, this.GRID_COLUMNS - this.dragWidget.col + 1));
-    }
-    if (this.dragMode !== 'resize-x') {
-      this.dragWidget.height = Math.max(2, this.dragStartHeight + deltaRow);
-    }
+    const current = this.config.widgets.find((w) => w.id === next.id);
+    if (
+      current?.col === next.col && current.row === next.row &&
+      current.width === next.width && current.height === next.height
+    ) return;
+
+    const widgets = this.dragOrigin.map((w) => (w.id === next.id ? next : w));
+    this.patchConfig({ widgets: resolveCollisions(widgets, columns, next.id) });
   }
 
   @HostListener('window:mouseup')

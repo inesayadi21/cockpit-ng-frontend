@@ -2,16 +2,22 @@ import { Component, computed, inject, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { LucideAngularModule, X, Check, ChevronLeft, ChevronRight, Link2, Sparkles, Plus, Trash2 } from 'lucide-angular';
 import { QueryStore } from '../../services/query-store';
-import { CATALOG, CatalogField, sampleValue } from '../../services/source-catalog';
+import { CATALOG, CatalogField } from '../../services/source-catalog';
+import { displayTable, resultTable } from '../../services/query-engine';
+import { Aggregation, DataQuery, FilterOperator, QueryJoin, QueryTransformation } from '../../models/query';
 
 interface Field extends CatalogField { id: string; source: string; }
-interface Col { id: string; label: string; }
-type Row = Record<string, string | number>;
 interface Relation { left: string; right: string; join: string; }
 interface Criterion { field: string; op: string; value: string; }
 interface Transform { type: string; field: string; param: string; }
 
-const AGG_LABEL: Record<string, string> = { sum: 'Somme', avg: 'Moyenne', min: 'Minimum', max: 'Maximum', count: 'Comptage' };
+const OPERATORS: Record<string, FilterOperator> = {
+  'égal à': 'eq', 'différent de': 'neq', 'contient': 'contains', 'supérieur à': 'gt', 'inférieur à': 'lt',
+};
+const JOINS: Record<string, QueryJoin['type']> = { Interne: 'inner', Gauche: 'left', Droite: 'right' };
+
+/** « Factures.f-montant » (identifiant de l'assistant) → « f-montant » (identifiant du moteur). */
+const fieldId = (id: string) => id.slice(id.indexOf('.') + 1);
 
 @Component({
   selector: 'app-query-wizard',
@@ -35,8 +41,8 @@ export class QueryWizard {
   readonly catalog = CATALOG;
   readonly steps = ['Nom & description', 'Sources', 'Relations', 'Champs', 'Filtres',
     'Transformations', 'Regroupement', 'Tri', 'Valider'];
-  readonly operators = ['égal à', 'différent de', 'contient', 'supérieur à', 'inférieur à'];
-  readonly joins = ['Interne', 'Gauche', 'Droite'];
+  readonly operators = Object.keys(OPERATORS);
+  readonly joins = Object.keys(JOINS);
   readonly transformTypes = ['Renommage', 'Calcul (× valeur)', 'Majuscules', 'Filtre post-jointure'];
   readonly aggOptions = [
     { v: 'none', l: 'Aucune (somme par défaut visuelle)' },
@@ -76,16 +82,46 @@ export class QueryWizard {
     this.aggFn() === 'count' ? this.chosenFields() : this.chosenFields().filter((f) => f.type === 'number'),
   );
 
-  stagePreview = computed(() => this.run(false));
-  finalPreview = computed(() => this.run(true));
+  /** La requête telle qu'elle sera enregistrée : l'aperçu exécute exactement la même chose que les widgets. */
+  definition = computed<DataQuery>(() => this.buildQuery());
+  stagePreview = computed(() => {
+    const { cols, rows } = displayTable(this.definition());
+    return { cols, rows: rows.slice(0, 5) };
+  });
+  finalPreview = computed(() => {
+    const { cols, rows } = resultTable(this.definition());
+    return { cols, rows: rows.slice(0, 20) };
+  });
   sortOptions = computed(() => this.finalPreview().cols);
 
-  canSave = computed(() => this.name().trim().length > 0 && this.sources().length > 0 && this.selectedFields().length > 0);
+  canSave = computed(() => this.missing().length === 0);
+
+  /**
+   * Sources qu'aucune relation ne rattache à la première.
+   * Sans relation, chaque ligne de l'une est combinée à TOUTES les lignes de l'autre :
+   * les totaux seraient multipliés, donc faux.
+   */
+  unlinkedSources = computed(() => {
+    const sourceOf = (fieldId: string) => this.allFields().find((f) => f.id === fieldId)?.source;
+    const links = this.relations().map((r) => [sourceOf(r.left), sourceOf(r.right)]);
+    const linked = new Set<string | undefined>(this.sources().slice(0, 1));
+    for (let size = 0; size !== linked.size; ) {
+      size = linked.size;
+      for (const [a, b] of links) {
+        if (linked.has(a)) linked.add(b);
+        else if (linked.has(b)) linked.add(a);
+      }
+    }
+    return this.sources().filter((s) => !linked.has(s));
+  });
 
   missing = computed(() => {
     const list: string[] = [];
     if (!this.name().trim()) list.push('un nom (étape 1)');
     if (!this.sources().length) list.push('au moins une source (étape 2)');
+    if (this.unlinkedSources().length) {
+      list.push(`une relation pour ${this.unlinkedSources().join(', ')} (étape 3)`);
+    }
     if (!this.selectedFields().length) list.push('au moins un champ (étape 4)');
     return list;
   });
@@ -103,13 +139,8 @@ export class QueryWizard {
 
   save(): void {
     if (!this.canSave()) return;
-    this.store.add({
-      name: this.name().trim(),
-      description: this.description().trim(),
-      sources: this.sources(),
-      shared: this.shared(),
-      transformations: this.transforms().length || undefined,
-    });
+    const { id, updatedAt, ...query } = this.definition();
+    this.store.add(query);
     this.closed.emit();
   }
 
@@ -124,15 +155,19 @@ export class QueryWizard {
     this.groupBy.update((l) => l.filter(ok));
     this.relations.update((l) => l.filter((r) => ok(r.left) && ok(r.right)));
     if (!ok(this.aggField())) this.aggField.set('');
-    if (this.sortField() && !ok(this.sortField()) && this.sortField() !== 'agg') this.sortField.set('');
+    if (!this.sortOptions().some((c) => c.id === this.sortField())) this.sortField.set('');
   }
 
   // ---- Relations ----
   addRelation(): void {
     const fields = this.allFields();
-    const first = this.selectedCatalog()[0]?.name;
-    const left = fields.find((f) => f.source === first)?.id ?? '';
-    const right = fields.find((f) => f.source !== first)?.id ?? '';
+    const target = this.unlinkedSources()[0] ?? this.sources()[1];
+    const others = fields.filter((f) => f.source !== target);
+    const targets = fields.filter((f) => f.source === target);
+    // On propose d'abord deux champs qui portent le même nom (ex. « ID client » des deux côtés)
+    const same = others.find((o) => targets.some((f) => f.label === o.label));
+    const left = (same ?? others[0])?.id ?? '';
+    const right = (targets.find((f) => f.label === same?.label) ?? targets[0])?.id ?? '';
     this.relations.update((l) => [...l, { left, right, join: 'Interne' }]);
   }
   setRelation(i: number, key: keyof Relation, v: string): void {
@@ -194,7 +229,7 @@ export class QueryWizard {
   plural(n: number, word: string): string {
     return `${n} ${word}${n > 1 ? 's' : ''}`;
   }
-  fmt(v: string | number | undefined): string {
+  fmt(v: string | number | null | undefined): string {
     if (typeof v === 'number') return Number.isNaN(v) ? '—' : v.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
     return v ?? '';
   }
@@ -202,99 +237,72 @@ export class QueryWizard {
     return this.allFields().find((f) => f.id === id)?.label ?? id;
   }
 
-  // ---- Simulation du traitement : Sources → Filtres → Transformations → Agrégation → Tri ----
-  private match(v: string | number, op: string, value: string): boolean {
-    const s = String(v).toLowerCase();
-    const t = value.trim().toLowerCase();
-    if (t === '') return true;
-    switch (op) {
-      case 'égal à': return s === t;
-      case 'différent de': return s !== t;
-      case 'contient': return s.includes(t);
-      case 'supérieur à': return Number(v) > Number(value);
-      case 'inférieur à': return Number(v) < Number(value);
-      default: return true;
-    }
+  // ---- Construction de la requête ----
+  private buildQuery(): DataQuery {
+    const fields = this.allFields();
+    const sourceOf = (id: string) => {
+      const name = fields.find((f) => f.id === id)?.source;
+      return CATALOG.find((c) => c.name === name)?.id ?? '';
+    };
+    const agg = this.aggFn() as Aggregation;
+
+    return {
+      id: '',
+      updatedAt: '',
+      name: this.name().trim(),
+      description: this.description().trim(),
+      shared: this.shared(),
+      sourceIds: this.sources().flatMap((name) => CATALOG.find((c) => c.name === name)?.id ?? []),
+      joins: this.relations()
+        .filter((r) => r.left && r.right)
+        .map((r, i) => ({
+          id: `join-${i}`,
+          leftSourceId: sourceOf(r.left),
+          leftFieldId: fieldId(r.left),
+          type: JOINS[r.join],
+          rightSourceId: sourceOf(r.right),
+          rightFieldId: fieldId(r.right),
+        })),
+      selectedFieldIds: this.selectedFields().map(fieldId),
+      conditions: this.filters()
+        .filter((c) => c.field && c.value.trim())
+        .map((c, i) => ({
+          id: `cond-${i}`,
+          fieldId: fieldId(c.field),
+          operator: OPERATORS[c.op],
+          value: c.value.trim(),
+          logical: 'AND' as const,
+        })),
+      transformations: this.transforms().flatMap((t, i) => this.buildTransform(t, i)),
+      groupByFieldIds: this.groupBy().map(fieldId),
+      aggregation: agg,
+      aggregationFieldId: agg !== 'none' && this.aggField() ? fieldId(this.aggField()) : undefined,
+      sort: this.sortField()
+        ? { fieldId: this.sortField(), direction: this.sortDir() as 'asc' | 'desc' }
+        : undefined,
+      rowLimit: Math.max(1, this.limit() || 1000),
+    };
   }
 
-  private run(final: boolean): { cols: Col[]; rows: Row[] } {
-    let cols: Col[] = this.chosenFields().map((f) => ({ id: f.id, label: f.label }));
-    if (cols.length === 0) return { cols: [], rows: [] };
-
-    let rows: Row[] = Array.from({ length: 12 }, (_, i) => {
-      const row: Row = {};
-      for (const f of this.allFields()) row[f.id] = sampleValue(f, i);
-      return row;
-    });
-
-    for (const c of this.filters()) {
-      if (c.field) rows = rows.filter((r) => this.match(r[c.field], c.op, c.value));
-    }
-
-    for (const t of this.transforms()) {
-      if (!t.field) continue;
-      switch (t.type) {
-        case 'Renommage':
-          cols = cols.map((c) => (c.id === t.field && t.param ? { ...c, label: t.param } : c));
-          break;
-        case 'Calcul (× valeur)': {
-          const k = Number(t.param) || 1;
-          const id = `calc:${t.field}`;
-          if (!cols.some((c) => c.id === id)) cols = [...cols, { id, label: `${this.labelOf(t.field)} × ${k}` }];
-          rows = rows.map((r) => ({ ...r, [id]: Number(r[t.field]) * k }));
-          break;
-        }
-        case 'Majuscules':
-          rows = rows.map((r) => ({ ...r, [t.field]: String(r[t.field]).toUpperCase() }));
-          break;
-        case 'Filtre post-jointure':
-          rows = rows.filter((r) => this.match(r[t.field], 'contient', t.param));
-          break;
+  private buildTransform(t: Transform, i: number): QueryTransformation[] {
+    const param = t.param.trim();
+    const base = { id: `transform-${i}`, fieldId: fieldId(t.field) };
+    if (!t.field) return [];
+    switch (t.type) {
+      case 'Renommage':
+        return param ? [{ ...base, type: 'rename', outputLabel: param }] : [];
+      case 'Calcul (× valeur)': {
+        // « 1,19 » et « 1.19 » sont acceptés
+        const k = Number(param.replace(',', '.'));
+        if (!param || Number.isNaN(k)) return [];
+        return [{ ...base, type: 'calculated', outputLabel: `${this.labelOf(t.field)} × ${param}`, formula: `${base.fieldId} * ${k}` }];
       }
+      case 'Majuscules':
+        return [{ ...base, type: 'uppercase' }];
+      case 'Filtre post-jointure':
+        return param ? [{ ...base, type: 'filterRows', operator: 'contains', value: param }] : [];
+      default:
+        return [];
     }
-
-    if (!final) return { cols, rows: rows.slice(0, 5) };
-
-    const fn = this.aggFn();
-    const af = this.aggField();
-    if (fn !== 'none' && af) {
-      const gb = this.groupBy();
-      const groups = new Map<string, Row[]>();
-      for (const r of rows) {
-        const key = gb.map((g) => String(r[g])).join('|');
-        const list = groups.get(key);
-        if (list) list.push(r); else groups.set(key, [r]);
-      }
-      cols = [
-        ...cols.filter((c) => gb.includes(c.id)),
-        { id: 'agg', label: `${AGG_LABEL[fn]} de ${this.labelOf(af)}` },
-      ];
-      rows = [...groups.values()].map((g) => {
-        const out: Row = {};
-        for (const id of gb) out[id] = g[0][id];
-        const nums = g.map((r) => Number(r[af]));
-        const sum = nums.reduce((a, b) => a + b, 0);
-        let v = 0;
-        if (fn === 'count') v = g.length;
-        else if (fn === 'sum') v = sum;
-        else if (fn === 'avg') v = Math.round((sum / g.length) * 100) / 100;
-        else if (fn === 'min') v = Math.min(...nums);
-        else if (fn === 'max') v = Math.max(...nums);
-        out['agg'] = v;
-        return out;
-      });
-    }
-
-    const sf = this.sortField();
-    if (sf && cols.some((c) => c.id === sf)) {
-      const dir = this.sortDir() === 'desc' ? -1 : 1;
-      rows = [...rows].sort((a, b) => {
-        const x = a[sf], y = b[sf];
-        const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
-        return cmp * dir;
-      });
-    }
-
-    return { cols, rows: rows.slice(0, Math.max(1, this.limit() || 1000)) };
   }
 }

@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { appConfig } from '../../app.config';
 import { DashboardViewer } from './dashboard-viewer';
 
 describe('DashboardViewer', () => {
@@ -9,6 +10,7 @@ describe('DashboardViewer', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [DashboardViewer],
+      providers: appConfig.providers,
     }).compileComponents();
 
     fixture = TestBed.createComponent(DashboardViewer);

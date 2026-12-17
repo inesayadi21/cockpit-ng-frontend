@@ -85,6 +85,11 @@
               @if (relations().length === 0) {
                 <div class="empty-box"><strong>Aucune relation</strong><p>Ajoutez une relation pour joindre vos sources.</p></div>
               }
+              @if (unlinkedSources().length) {
+                <div class="warning">
+                  Sans relation, les totaux seraient faux. À relier : {{ unlinkedSources().join(', ') }}.
+                </div>
+              }
               @for (r of relations(); track $index; let i = $index) {
                 <div class="row">
                   <select class="input" (change)="setRelation(i, 'left', $any($event.target).value)">

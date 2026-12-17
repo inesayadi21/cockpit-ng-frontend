@@ -1,0 +1,58 @@
+<input
+  #box
+  class="search"
+  type="search"
+  placeholder="Rechercher…"
+  aria-label="Rechercher dans le tableau"
+  [value]="search()"
+  (input)="setSearch(box.value)"
+/>
+
+<div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        @for (c of table().cols; track c.id) {
+          <th
+            [class.num]="isNumber(c.type)"
+            [attr.aria-sort]="
+              sortCol() === c.id ? (sortDir() === 1 ? 'ascending' : 'descending') : null
+            "
+          >
+            <button type="button" (click)="sortBy(c.id)">
+              {{ c.label }}
+              <span [class.on]="sortCol() === c.id">{{
+                sortCol() === c.id ? (sortDir() === 1 ? '↑' : '↓') : '↕'
+              }}</span>
+            </button>
+          </th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (r of visible(); track $index) {
+        <tr>
+          @for (c of table().cols; track c.id) {
+            <td [class.num]="isNumber(c.type)">{{ format(r[c.id], c.type) }}</td>
+          }
+        </tr>
+      } @empty {
+        <tr>
+          <td class="none" [attr.colspan]="table().cols.length">Aucun résultat pour cette recherche.</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+
+<div class="foot">
+  <span>{{ total() }} enregistrement{{ total() > 1 ? 's' : '' }}</span>
+  <select #size aria-label="Lignes par page" (change)="setPageSize(size.value)">
+    @for (n of pageSizes; track n) {
+      <option [value]="n" [selected]="n === pageSize()">{{ n }} / page</option>
+    }
+  </select>
+  <button type="button" aria-label="Page précédente" [disabled]="page() === 1" (click)="go(-1)">‹</button>
+  <span>{{ page() }} / {{ pages() }}</span>
+  <button type="button" aria-label="Page suivante" [disabled]="page() === pages()" (click)="go(1)">›</button>
+</div>

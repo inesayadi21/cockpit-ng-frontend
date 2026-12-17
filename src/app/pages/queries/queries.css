@@ -52,3 +52,7 @@ tbody tr:hover { background: #fafbfc; }
 .actions button:hover { background: #eceef1; }
 .actions .danger:hover { background: #fef2f2; color: #dc2626; }
 .empty { text-align: center; color: #8a9099; padding: 32px; }
+
+@media (max-width: 700px) {
+  :host { display: block; overflow-x: auto; }
+}

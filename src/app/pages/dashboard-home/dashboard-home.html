@@ -5,13 +5,14 @@
       <p>Créez, consultez et partagez vos tableaux de bord dynamiques.</p>
     </div>
     <button class="btn-primary" (click)="showModal = true">
-      + Nouveau tableau de bord
+      <lucide-icon [img]="icons.Plus" [size]="16"></lucide-icon>
+      Nouveau tableau de bord
     </button>
   </div>
 
   <div class="tabs">
     <button
-      *ngFor="let tab of tabs"
+      *ngFor="let tab of tabs; trackBy: trackById"
       class="tab"
       [class.active]="activeTab === tab.id"
       (click)="activeTab = tab.id">
@@ -21,6 +22,7 @@
 
   <div class="toolbar">
     <div class="search-box">
+      <lucide-icon [img]="icons.Search" [size]="14"></lucide-icon>
       <input
         type="text"
         placeholder="Filtrer par nom ou étiquette…"
@@ -40,40 +42,62 @@
       <div class="view-toggle">
         <button
           [class.active]="view === 'grid'"
-          (click)="view = 'grid'">▦</button>
+          aria-label="Vue vignettes"
+          (click)="view = 'grid'"><lucide-icon [img]="icons.LayoutGrid" [size]="14"></lucide-icon></button>
         <button
           [class.active]="view === 'list'"
-          (click)="view = 'list'">☰</button>
+          aria-label="Vue liste"
+          (click)="view = 'list'"><lucide-icon [img]="icons.List" [size]="14"></lucide-icon></button>
       </div>
     </div>
   </div>
 
-  <div class="cards-grid">
-    <div class="card" *ngFor="let d of filteredDashboards" [style.border-top-color]="d.color" (click)="openDashboard(d)">
+  <div class="empty-state" *ngIf="filteredDashboards.length === 0">
+    <lucide-icon [img]="icons.Star" [size]="24"></lucide-icon>
+    <strong>Aucun tableau de bord</strong>
+    <p>{{ emptyText }}</p>
+  </div>
+
+  <!-- La même carte sert aux deux vues : seule la mise en page change (classe .list) -->
+  <div class="cards-grid" [class.list]="view === 'list'">
+    <div class="card" *ngFor="let d of filteredDashboards; trackBy: trackById"
+         [style.--accent]="d.color" tabindex="0"
+         (click)="openDashboard(d)" (keydown.enter)="openDashboard(d)">
       <div class="card-header">
         <span class="card-title">{{ d.name }}</span>
-        <div class="card-actions">
-          <span class="badge" *ngIf="d.status">{{ d.status }}</span>
-          <button
-            class="star-btn"
-            [class.active]="d.favorite"
-            (click)="toggleFavorite(d); $event.stopPropagation()">
-          </button>
+        <span class="badge" *ngIf="d.status">{{ d.status }}</span>
+      </div>
 
-          <div class="menu-wrapper">
-            <button class="menu-btn" (click)="toggleMenu(d, $event)">⋯</button>
-            <div class="dropdown-menu" *ngIf="openMenuId === d.id" (click)="$event.stopPropagation()">
-              <button (click)="editDashboard(d)">✏️ Modifier</button>
-              <button (click)="duplicateDashboard(d)">📄 Dupliquer</button>
-              <button (click)="shareDashboard(d)">🔗 Partager</button>
-            </div>
+      <div class="card-actions" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
+        <button
+          class="icon-btn star-btn"
+          [class.active]="d.favorite"
+          [attr.aria-label]="d.favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'"
+          (click)="toggleFavorite(d)">
+          <lucide-icon [img]="icons.Star" [size]="14"></lucide-icon>
+        </button>
+
+        <div class="menu-wrapper">
+          <button class="icon-btn" aria-label="Actions" (click)="toggleMenu(d, $event)">
+            <lucide-icon [img]="icons.Ellipsis" [size]="14"></lucide-icon>
+          </button>
+          <div class="dropdown-menu" *ngIf="openMenuId === d.id">
+            <button (click)="editDashboard(d)"><lucide-icon [img]="icons.Pencil" [size]="14"></lucide-icon> Modifier</button>
+            <button (click)="duplicateDashboard(d)"><lucide-icon [img]="icons.Copy" [size]="14"></lucide-icon> Dupliquer</button>
+            <button (click)="shareDashboard(d)"><lucide-icon [img]="icons.Share2" [size]="14"></lucide-icon> Partager</button>
+            <button (click)="toggleArchive(d)">
+              <lucide-icon [img]="d.archived ? icons.ArchiveRestore : icons.Archive" [size]="14"></lucide-icon>
+              {{ d.archived ? 'Désarchiver' : 'Archiver' }}
+            </button>
+            <button class="danger" (click)="deleteDashboard(d)"><lucide-icon [img]="icons.Trash2" [size]="14"></lucide-icon> Supprimer</button>
           </div>
         </div>
       </div>
-      <p class="card-desc">{{ d.description }}</p>
+
+      <p class="card-desc">{{ d.description || 'Aucune description.' }}</p>
       <div class="card-footer">
-        <span>◈ {{ d.widgets }} widgets</span>
-        <span>👤 {{ d.access }}</span>
+        <span><lucide-icon [img]="icons.Layers" [size]="12"></lucide-icon> {{ d.widgets }} widget{{ d.widgets > 1 ? 's' : '' }}</span>
+        <span><lucide-icon [img]="icons.Users" [size]="12"></lucide-icon> {{ d.access }}</span>
         <span class="updated">{{ d.updated }}</span>
       </div>
     </div>
