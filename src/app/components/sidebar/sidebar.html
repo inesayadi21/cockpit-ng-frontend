@@ -12,15 +12,15 @@
   <nav class="nav">
     <a class="nav-item" routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
       <lucide-icon [img]="GridIcon" [size]="18"></lucide-icon>
-      Tableaux de bord
+      {{ 'Tableaux de bord' | t }}
     </a>
     <a class="nav-item" routerLink="/requetes" routerLinkActive="active">
       <lucide-icon [img]="DbIcon" [size]="18"></lucide-icon>
-      Requêtes
+      {{ 'Requêtes' | t }}
     </a>
     <a class="nav-item" routerLink="/parametres" routerLinkActive="active">
       <lucide-icon [img]="SettingsIcon" [size]="18"></lucide-icon>
-      Paramètres
+      {{ 'Paramètres' | t }}
     </a>
   </nav>
 
@@ -28,7 +28,7 @@
     <div class="user-avatar">IA</div>
     <div class="user-info">
       <div class="user-name">Ines Ayadi</div>
-      <div class="user-role">Stagiaire</div>
+      <div class="user-role">{{ 'Stagiaire' | t }}</div>
     </div>
     <lucide-icon class="chevron" [img]="ChevronIcon" [size]="16"></lucide-icon>
   </div>

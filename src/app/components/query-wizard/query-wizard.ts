@@ -1,3 +1,4 @@
+import { plural, t, TranslatePipe } from '../../services/i18n';
 import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { LucideAngularModule, X, Check, ChevronLeft, ChevronRight, Link2, Sparkles, Plus, Trash2 } from 'lucide-angular';
@@ -8,7 +9,7 @@ import { Aggregation, DataQuery, FilterOperator, QueryJoin, QueryTransformation 
 
 interface Field extends CatalogField { id: string; source: string; }
 interface Relation { left: string; right: string; join: string; }
-interface Criterion { field: string; op: string; value: string; logical: 'AND' | 'OR'; }
+interface Criterion { field: string; op: string; value: string; logical: 'AND' | 'OR'; parametric?: boolean; }
 interface Transform {
   type: string;
   field: string;
@@ -46,7 +47,7 @@ const FORMATS: { id: NonNullable<QueryTransformation['format']>; label: string; 
 
 @Component({
   selector: 'app-query-wizard',
-  imports: [LucideAngularModule, NgTemplateOutlet],
+  imports: [TranslatePipe, LucideAngularModule, NgTemplateOutlet],
   templateUrl: './query-wizard.html',
   styleUrl: './query-wizard.css',
 })
@@ -146,13 +147,13 @@ export class QueryWizard implements OnInit {
 
   missing = computed(() => {
     const list: string[] = [];
-    if (!this.name().trim()) list.push('un nom (étape 1)');
-    if (!this.sources().length) list.push('au moins une source (étape 2)');
+    if (!this.name().trim()) list.push(t('un nom (étape 1)'));
+    if (!this.sources().length) list.push(t('au moins une source (étape 2)'));
     if (this.unlinkedSources().length) {
-      list.push(`une relation pour ${this.unlinkedSources().join(', ')} (étape 3)`);
+      list.push(t('une relation pour {0} (étape 3)', this.unlinkedSources().join(', ')));
     }
-    if (!this.selectedFields().length) list.push('au moins un champ (étape 4)');
-    if (this.transforms().some((t) => this.formulaError(t))) list.push('une formule correcte (étape 6)');
+    if (!this.selectedFields().length) list.push(t('au moins un champ (étape 4)'));
+    if (this.transforms().some((t) => this.formulaError(t))) list.push(t('une formule correcte (étape 6)'));
     return list;
   });
 
@@ -249,6 +250,9 @@ export class QueryWizard implements OnInit {
   setFilter(i: number, key: keyof Criterion, v: string): void {
     this.filters.update((l) => l.map((c, k) => (k === i ? { ...c, [key]: v } : c)));
   }
+  setParametric(i: number, parametric: boolean): void {
+    this.filters.update((l) => l.map((c, k) => (k === i ? { ...c, parametric } : c)));
+  }
   removeFilter(i: number): void {
     this.filters.update((l) => l.filter((_, k) => k !== i));
   }
@@ -274,10 +278,10 @@ export class QueryWizard implements OnInit {
   }
   paramHint(type: string): string {
     switch (type) {
-      case 'Renommage': return 'Nouveau nom';
-      case 'Calcul (× valeur)': return 'Facteur (ex : 1.19)';
-      case 'Filtre post-jointure': return 'Texte contenu';
-      default: return '(aucun paramètre)';
+      case 'Renommage': return t('Nouveau nom');
+      case 'Calcul (× valeur)': return t('Facteur (ex : 1.19)');
+      case 'Filtre post-jointure': return t('Texte contenu');
+      default: return t('(aucun paramètre)');
     }
   }
 
@@ -291,9 +295,7 @@ export class QueryWizard implements OnInit {
   }
 
   // ---- Affichage ----
-  plural(n: number, word: string): string {
-    return `${n} ${word}${n > 1 ? 's' : ''}`;
-  }
+  readonly plural = plural;
   fmt(v: string | number | null | undefined): string {
     if (typeof v === 'number') return Number.isNaN(v) ? '—' : v.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
     return v ?? '';
@@ -380,6 +382,7 @@ export class QueryWizard implements OnInit {
         op: labelFor(OPERATORS, c.operator),
         value: c.value,
         logical: c.logical,
+        parametric: c.parametric,
       })),
     );
     this.transforms.set(q.transformations.map((t) => this.loadTransform(t)));
@@ -437,13 +440,15 @@ export class QueryWizard implements OnInit {
         })),
       selectedFieldIds: this.selectedFields().map(fieldId),
       conditions: this.filters()
-        .filter((c) => c.field && c.value.trim())
+        // Un critère paramétrable peut rester vide : c'est le lecteur qui choisira
+        .filter((c) => c.field && (c.value.trim() || c.parametric))
         .map((c, i) => ({
           id: `cond-${i}`,
           fieldId: fieldId(c.field),
           operator: OPERATORS[c.op],
           value: c.value.trim(),
           logical: c.logical,
+          ...(c.parametric && { parametric: true }),
         })),
       transformations: this.transforms().flatMap((t, i) => this.buildTransform(t, i)),
       groupByFieldIds: this.groupBy().map(fieldId),

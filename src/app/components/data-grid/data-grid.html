@@ -2,8 +2,8 @@
   #box
   class="search"
   type="search"
-  placeholder="Rechercher…"
-  aria-label="Rechercher dans le tableau"
+  [placeholder]="'Rechercher…' | t"
+  [attr.aria-label]="'Rechercher dans le tableau' | t"
   [value]="search()"
   (input)="setSearch(box.value)"
 />
@@ -12,8 +12,19 @@
   <table>
     <thead>
       <tr>
-        @for (c of table().cols; track c.id) {
+        @for (c of cols(); track c.id; let i = $index) {
           <th
+            #header
+            draggable="true"
+            [class.dragged]="dragged() === c.id"
+            [style.width.px]="layout().widths[c.id]"
+            [style.min-width.px]="layout().widths[c.id]"
+            [style.max-width.px]="layout().widths[c.id]"
+            (dragstart)="dragged.set(c.id); $event.dataTransfer?.setData('text/plain', c.label)"
+            (dragover)="$event.preventDefault()"
+            (drop)="$event.preventDefault(); moveColumn(dragged(), c.id)"
+            (dragend)="dragged.set('')"
+            (keydown)="onHeaderKey($event, i, header)"
             [class.num]="isNumber(c.type)"
             [attr.aria-sort]="
               sortCol() === c.id ? (sortDir() === 1 ? 'ascending' : 'descending') : null
@@ -25,6 +36,9 @@
                 sortCol() === c.id ? (sortDir() === 1 ? '↑' : '↓') : '↕'
               }}</span>
             </button>
+            <i class="resize" [title]="'Glisser pour changer la largeur' | t" draggable="true"
+               (dragstart)="$event.preventDefault(); $event.stopPropagation()"
+               (pointerdown)="startResize($event, c.id, header)"></i>
           </th>
         }
       </tr>
@@ -37,13 +51,13 @@
           (click)="clickable() && rowClick.emit(r)"
           (keydown.enter)="clickable() && rowClick.emit(r)"
         >
-          @for (c of table().cols; track c.id) {
-            <td [class]="level(r, c.id)" [class.num]="isNumber(c.type)">{{ format(r[c.id], c.type) }}</td>
+          @for (c of cols(); track c.id) {
+            <td [class]="level(r, c.id)" [style.max-width.px]="layout().widths[c.id]" [class.num]="isNumber(c.type)">{{ format(r[c.id], c.type) }}</td>
           }
         </tr>
       } @empty {
         <tr>
-          <td class="none" [attr.colspan]="table().cols.length">Aucun résultat pour cette recherche.</td>
+          <td class="none" [attr.colspan]="table().cols.length">{{ 'Aucun résultat pour cette recherche.' | t }}</td>
         </tr>
       }
     </tbody>
@@ -51,7 +65,7 @@
       <tfoot>
         <tr>
           @for (t of totals(); track $index) {
-            <td [class.num]="t">{{ t || ($first ? 'Total' : '') }}</td>
+            <td [class.num]="t">{{ t || ($first ? ('Total' | t) : '') }}</td>
           }
         </tr>
       </tfoot>
@@ -60,13 +74,16 @@
 </div>
 
 <div class="foot">
-  <span>{{ total() }} enregistrement{{ total() > 1 ? 's' : '' }}</span>
-  <select #size aria-label="Lignes par page" (change)="setPageSize(size.value)">
+  <span>{{ total() | plural: 'enregistrement' }}</span>
+  @if (customized()) {
+    <button type="button" class="reset" (click)="resetLayout()">{{ 'Rétablir les colonnes' | t }}</button>
+  }
+  <select #size [attr.aria-label]="'Lignes par page' | t" (change)="setPageSize(size.value)">
     @for (n of pageSizes; track n) {
-      <option [value]="n" [selected]="n === pageSize()">{{ n }} / page</option>
+      <option [value]="n" [selected]="n === pageSize()">{{ n }} {{ '/ page' | t }}</option>
     }
   </select>
-  <button type="button" aria-label="Page précédente" [disabled]="page() === 1" (click)="go(-1)">‹</button>
+  <button type="button" [attr.aria-label]="'Page précédente' | t" [disabled]="page() === 1" (click)="go(-1)">‹</button>
   <span>{{ page() }} / {{ pages() }}</span>
-  <button type="button" aria-label="Page suivante" [disabled]="page() === pages()" (click)="go(1)">›</button>
+  <button type="button" [attr.aria-label]="'Page suivante' | t" [disabled]="page() === pages()" (click)="go(1)">›</button>
 </div>

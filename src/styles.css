@@ -10,3 +10,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 button, input, select, textarea { font-family: inherit; font-size: inherit; }
+
+/* Arabe : les flèches « précédent / suivant » pointent dans l'autre sens */
+[dir='rtl'] :is(.lucide-arrow-left, .flip svg) { transform: scaleX(-1); }
+
+/* Un nom ou une date en français au milieu d'une page arabe garde son propre sens de lecture */
+[dir='rtl'] :is(
+  .card-title, .card-desc, .widget-card-title, .widget-card-footer span, .config-title, .free-text p, .free-text li,
+  .name, .desc, .summary-title, .summary-desc, .panel a, .drag-ghost, td, dd, th button, li strong, .trend
+) { unicode-bidi: plaintext; text-align: right; }
+[dir='rtl'] .gauge text { direction: ltr; }
+[dir='rtl'] .free-text :is(p, li) { text-align: inherit; }

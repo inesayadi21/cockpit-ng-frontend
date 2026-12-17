@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { Injectable, signal } from '@angular/core';
 import { DataQuery } from '../models/query';
 import { DEMO_QUERIES } from './demo-data';
@@ -38,7 +39,7 @@ export class QueryStore {
   duplicate(id: string): void {
     const src = this.find(id);
     if (!src) return;
-    this.add({ ...structuredClone(src), name: src.name + ' (copie)' });
+    this.add({ ...structuredClone(src), name: src.name + ' ' + t('(copie)') });
   }
 
   remove(id: string): void {

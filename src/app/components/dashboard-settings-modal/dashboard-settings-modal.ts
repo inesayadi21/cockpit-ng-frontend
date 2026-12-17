@@ -1,15 +1,16 @@
+import { TranslatePipe } from '../../services/i18n';
 import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule, Plus, Trash2, X } from 'lucide-angular';
 import { DashboardConfig, FilterDef, REFRESH_OPTIONS } from '../../services/dashboard-data';
 import { DATA_SOURCES } from '../../services/demo-data';
-import { displayTable, queryFields } from '../../services/query-engine';
+import { fieldValues, queryFields } from '../../services/query-engine';
 import { QueryStore } from '../../services/query-store';
 
 /** Réglages du tableau de bord : général, filtres globaux, rafraîchissement. */
 @Component({
   selector: 'app-dashboard-settings-modal',
-  imports: [FormsModule, LucideAngularModule],
+  imports: [TranslatePipe, FormsModule, LucideAngularModule],
   templateUrl: './dashboard-settings-modal.html',
   styleUrl: './dashboard-settings-modal.css',
 })
@@ -75,7 +76,7 @@ export class DashboardSettingsModal {
         const next = { ...f, ...patch };
         // Changer de champ ou de type : les options et la valeur par défaut doivent suivre
         if ('fieldId' in patch || 'type' in patch) {
-          const values = this.valuesOf(next.fieldId);
+          const values = next.fieldId ? fieldValues(next.fieldId) : [];
           if ('fieldId' in patch) next.valueMap = undefined;
           if ('fieldId' in patch || !next.options.length) {
             next.options = next.type === 'multiselect' ? values : ['Tous', ...values];
@@ -96,17 +97,5 @@ export class DashboardSettingsModal {
   apply(): void {
     const d = this.draft();
     this.saved.emit({ ...d, name: d.name.trim() || this.config().name });
-  }
-
-  /** Valeurs distinctes d'un champ, lues dans les données de sa source. */
-  private valuesOf(fieldId?: string): string[] {
-    const source = DATA_SOURCES.find((s) => s.fields.some((f) => f.id === fieldId));
-    if (!source || !fieldId) return [];
-    const { rows } = displayTable({
-      id: '', name: '', description: '', shared: false, updatedAt: '',
-      sourceIds: [source.id], joins: [], conditions: [], transformations: [],
-      selectedFieldIds: [fieldId], groupByFieldIds: [], aggregation: 'none', rowLimit: 1000,
-    });
-    return [...new Set(rows.map((r) => String(r[fieldId] ?? '')).filter(Boolean))].slice(0, 100);
   }
 }

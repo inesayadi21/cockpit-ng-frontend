@@ -68,7 +68,7 @@
 }
 
 .topbar-actions {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -124,7 +124,7 @@
   flex: 0 0 272px;
   width: 272px;
   background: white;
-  border-right: 1px solid #e5e7eb;
+  border-inline-end: 1px solid #e5e7eb;
   padding: 12px 8px;
   overflow-y: auto;
 }
@@ -154,7 +154,7 @@
   width: 100%;
   background: none;
   border: 0;
-  text-align: left;
+  text-align: start;
   padding: 10px 8px;
   border-radius: 6px;
   cursor: pointer;
@@ -312,7 +312,7 @@
   flex: 0 0 318px;
   width: 318px;
   background: white;
-  border-left: 1px solid #e5e7eb;
+  border-inline-start: 1px solid #e5e7eb;
   padding: 16px;
   overflow-y: auto;
   box-sizing: border-box;
@@ -325,7 +325,7 @@
   align-items: center;
   justify-content: center;
   background: white;
-  border-left: 1px solid #e5e7eb;
+  border-inline-start: 1px solid #e5e7eb;
   padding: 24px;
   font-size: 13px;
   color: #9ca3af;
@@ -427,7 +427,7 @@
   border: none;
   border-bottom: 2px solid transparent;
   padding: 8px 4px;
-  margin-right: 12px;
+  margin-inline-end: 12px;
   font-size: 12px;
   font-weight: 500;
   color: #6b7280;
@@ -513,72 +513,3 @@
   .config-panel,
   .config-panel-empty { flex-basis: 280px; width: 280px; }
 }
-/* ---------- Poignées de redimensionnement (bord droit, bord bas, coin) ---------- */
-.handle {
-  position: absolute;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: white;
-  border: 1px solid #bfd3fb;
-  border-radius: 6px;
-  color: #2563eb;
-  font-size: 11px;
-  line-height: 1;
-  opacity: 0;
-  transition: opacity 0.12s;
-  user-select: none;
-  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
-}
-
-.canvas-widget:hover .handle,
-.canvas-widget.selected .handle {
-  opacity: 1;
-}
-
-.handle:hover {
-  background: #eff4ff;
-}
-
-.handle-x {
-  right: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 14px;
-  height: 28px;
-  cursor: ew-resize;
-}
-
-.handle-y {
-  bottom: 2px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 28px;
-  height: 14px;
-  cursor: ns-resize;
-}
-
-.handle-xy {
-  right: 2px;
-  bottom: 2px;
-  width: 22px;
-  height: 22px;
-  cursor: nwse-resize;
-}
-
-/* ---------- Compléments ---------- */
-input.dashboard-title { border: 1px solid transparent; border-radius: 4px; padding: 4px 6px; flex: 0 1 260px; background: none; }
-input.dashboard-title:hover, input.dashboard-title:focus { border-color: #d1d5db; background: #f9fafb; }
-.unsaved { font-size: 11px; color: #92400e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.grid-empty { grid-column: 1 / -1; grid-row: 4; margin: 0; text-align: center; font-size: 13px; color: #6b7280; }
-.own-filter { position: relative; display: grid; gap: 6px; padding: 10px 34px 10px 10px; margin-bottom: 8px; border: 1px solid #e5e7eb; border-radius: 6px; }
-.own-filter .delete-btn { position: absolute; top: 8px; right: 4px; }
-.not-found { padding: 48px 16px; text-align: center; font-size: 13px; color: #6b7280; }
-.not-found .btn-primary { margin: 0 auto; }
-.widget-card-footer span:first-child { overflow: hidden; text-overflow: ellipsis; }
-.recovered { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #eff4ff; border-bottom: 1px solid #bfdbfe; font-size: 12px; color: #1e3a8a; }
-.widget-item { cursor: grab; }
-.dragging, .dragging * { cursor: grabbing !important; user-select: none; }
-.canvas-widget.dropping { outline: 2px dashed #2563eb; outline-offset: -2px; opacity: 0.8; }
-.drag-ghost { position: fixed; z-index: 200; pointer-events: none; padding: 6px 12px; border-radius: 6px; background: #2563eb; color: white; font-size: 12px; box-shadow: 0 4px 12px rgba(16, 24, 40, 0.25); }

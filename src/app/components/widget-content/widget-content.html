@@ -1,13 +1,34 @@
 @if (kind() === 'text') {
-  <p class="free-text">{{ widget().text || 'Saisissez votre texte dans le panneau de configuration.' }}</p>
+  @if (widget().text) {
+    <div class="free-text" [class]="options()?.textSize" [style.text-align]="options()?.textAlign">
+      @for (b of blocks(); track $index) {
+        @if (b.type === 'list') {
+          <ul class="bullets">
+            @for (line of b.lines; track $index) {
+              <li><ng-container [ngTemplateOutlet]="spans" [ngTemplateOutletContext]="{ $implicit: line }" /></li>
+            }
+          </ul>
+        } @else {
+          <p [class.title]="b.type === 'title'">
+            <ng-container [ngTemplateOutlet]="spans" [ngTemplateOutletContext]="{ $implicit: b.lines[0] }" />
+          </p>
+        }
+      }
+    </div>
+  } @else {
+    <p class="free-text">{{ 'Saisissez votre texte dans le panneau de configuration.' | t }}</p>
+  }
 } @else if (!query()) {
-  <p class="empty">Aucune source de données associée</p>
+  <p class="empty">{{ 'Aucune source de données associée' | t }}</p>
 } @else if (empty()) {
-  <p class="empty">Aucune donnée ne correspond aux filtres actifs</p>
+  <p class="empty">{{ 'Aucune donnée ne correspond aux filtres actifs' | t }}</p>
 } @else {
   @switch (kind()) {
     @case ('kpi') {
       <div class="kpi">
+        @if (options()?.icon; as icon) {
+          <lucide-icon class="kpi-icon" [name]="icon" [size]="20" [color]="kpiColor() ?? '#2563eb'" />
+        }
         <div class="kpi-value" [title]="kpi()" [style.color]="kpiColor()">{{ kpi() }}</div>
         @if (trend(); as t) {
           @if (options()?.showTrend !== false) {
@@ -19,13 +40,16 @@
             </div>
           }
         }
+        @if (options()?.subtitle; as text) {
+          <div class="trend">{{ text }}</div>
+        }
       </div>
     }
 
     @case ('gauge') {
       @if (gauge(); as g) {
         <div class="gauge">
-          <svg viewBox="0 0 120 64" role="img" [attr.aria-label]="g.percent + ' % de l’objectif'">
+          <svg viewBox="0 0 120 64" role="img" [attr.aria-label]="g.percent + ' ' + ('% de l’objectif' | t)">
             <path class="track" d="M10,60 A50,50 0 0 1 110,60" pathLength="100" />
             <path
               class="fill"
@@ -34,11 +58,12 @@
               [attr.stroke]="g.color"
               [attr.stroke-dasharray]="g.arc + ' 100'"
             />
-            <text x="60" y="56" text-anchor="middle" [attr.fill]="g.color">{{ g.percent }} %</text>
+            <text x="60" y="46" text-anchor="middle" [attr.fill]="g.color">{{ g.percent }} %</text>
+            <text x="60" y="60" text-anchor="middle" class="gauge-value">{{ short(total()) }} / {{ short(widget().target!) }}</text>
           </svg>
         </div>
       } @else {
-        <p class="empty">Définissez un objectif dans la configuration du widget</p>
+        <p class="empty">{{ 'Définissez un objectif dans la configuration du widget' | t }}</p>
       }
     }
 
@@ -63,18 +88,22 @@
             }
           </div>
           <div class="plot">
-            @for (p of points(); track p.label) {
-              <div class="col" [title]="p.label + ' : ' + format(p.value)">
-                @if (options()?.showValues) {
-                  <small>{{ number(p.value) }}</small>
+            @for (label of labels(); track label; let i = $index) {
+              <div class="cluster">
+                @for (s of seriesList(); track s.name) {
+                  <div class="col" [title]="(s.name ? s.name + ' · ' : '') + label + ' : ' + format(s.points[i].value)">
+                    @if (options()?.showValues) {
+                      <small>{{ number(s.points[i].value) }}</small>
+                    }
+                    <i [style.height.%]="(s.points[i].value / max()) * 100" [style.background]="s.color"></i>
+                  </div>
                 }
-                <i [style.height.%]="(p.value / max()) * 100" [style.background]="color()"></i>
               </div>
             }
           </div>
           <div class="labels">
-            @for (p of points(); track p.label) {
-              <span [title]="p.label">{{ p.label }}</span>
+            @for (label of labels(); track label) {
+              <span [title]="label">{{ label }}</span>
             }
           </div>
         </div>
@@ -111,14 +140,7 @@
           </div>
         </div>
         @if (options()?.showLegend !== false) {
-          <div class="legend-line">
-            @for (s of matrix().series; track s; let i = $index) {
-              <button type="button" [class.off]="hidden().includes(s)" [attr.aria-pressed]="!hidden().includes(s)"
-                      title="Afficher ou masquer" (click)="toggleCategory(s); $event.stopPropagation()">
-                <i [style.background]="colors[i % colors.length]"></i>{{ s }}
-              </button>
-            }
-          </div>
+          <ng-container [ngTemplateOutlet]="legend" />
         }
       </div>
     }
@@ -132,33 +154,37 @@
         </div>
         <div class="plot">
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            @if (options()?.showArea !== false) {
-              <path [attr.d]="line().area" [attr.fill]="color()" opacity="0.1" />
-            }
-            <path
-              [attr.d]="line().path"
-              [attr.stroke]="color()"
-              fill="none"
-              stroke-width="2"
-              vector-effect="non-scaling-stroke"
-            />
-          </svg>
-          @for (d of line().dots; track d.label) {
-            <b
-              [style.left.%]="d.x"
-              [style.top.%]="d.y"
-              [style.background]="options()?.showPoints === false ? 'transparent' : color()"
-              [title]="d.label + ' : ' + format(d.value)"
-            >
-              @if (options()?.showValues) {
-                <small>{{ number(d.value) }}</small>
+            @for (l of lines(); track l.name) {
+              @if (options()?.showArea !== false) {
+                <path [attr.d]="l.area" [attr.fill]="l.color" opacity="0.1" />
               }
-            </b>
+              <path
+                [attr.d]="l.path"
+                [attr.stroke]="l.color"
+                fill="none"
+                stroke-width="2"
+                vector-effect="non-scaling-stroke"
+              />
+            }
+          </svg>
+          @for (l of lines(); track l.name) {
+            @for (d of l.dots; track d.label) {
+              <b
+                [style.left.%]="d.x"
+                [style.top.%]="d.y"
+                [style.background]="options()?.showPoints === false ? 'transparent' : l.color"
+                [title]="(l.name ? l.name + ' · ' : '') + d.label + ' : ' + format(d.value)"
+              >
+                @if (options()?.showValues) {
+                  <small>{{ number(d.value) }}</small>
+                }
+              </b>
+            }
           }
         </div>
         <div class="labels">
-          @for (d of line().dots; track d.label) {
-            <span [style.left.%]="d.x">{{ d.label }}</span>
+          @for (d of shownLabels(); track $index) {
+            <span [style.left.%]="d.x" [style.max-width.%]="labelWidth()" [title]="d.label">{{ d.label }}</span>
           }
         </div>
       </div>
@@ -179,10 +205,8 @@
           <span>{{ l }}</span>
           @for (v of matrix().values[i]; track $index; let j = $index) {
             <i
-              [style.background]="
-                'color-mix(in srgb, ' + color() + ' ' + (6 + (v / heatMax()) * 84) + '%, white)'
-              "
-              [class.dark]="v / heatMax() > 0.5"
+              [style.background]="heatColor(v)"
+              [class.dark]="v / heatMax() > (options()?.palette === 'coldhot' ? 0.8 : 0.5)"
               [title]="l + ' · ' + matrix().series[j] + ' : ' + format(v)"
               >{{ options()?.showValues && v ? number(v) : '' }}</i
             >
@@ -197,6 +221,7 @@
         [showTotals]="!!options()?.showTotals"
         [rules]="options()?.rules ?? []"
         [clickable]="clickableRows()"
+        [storageKey]="gridKey()"
         (rowClick)="rowClick.emit($event)"
       />
     }
@@ -206,7 +231,7 @@
       <div class="pie-wrap">
         <div class="pie" [style.background]="gradient()">
           @if (kind() === 'donut') {
-            <span [title]="format(shownTotal())">{{ options()?.showTotal ? short(shownTotal()) : '' }}</span>
+            <span [title]="format(shownTotal())">{{ options()?.centerText || (options()?.showTotal ? short(shownTotal()) : '') }}</span>
           }
         </div>
         @if (options()?.showLegend !== false) {
@@ -227,3 +252,28 @@
     }
   }
 }
+
+@if (multi() && options()?.showLegend !== false && query() && !empty()) {
+  <div class="multi-legend"><ng-container [ngTemplateOutlet]="legend" /></div>
+}
+
+<ng-template #legend>
+  <div class="legend-line">
+    @for (s of matrix().series; track s; let i = $index) {
+      <button type="button" [class.off]="hidden().includes(s)" [attr.aria-pressed]="!hidden().includes(s)"
+              [title]="'Afficher ou masquer' | t" (click)="toggleCategory(s); $event.stopPropagation()">
+        <i [style.background]="colors[i % colors.length]"></i>{{ s }}
+      </button>
+    }
+  </div>
+</ng-template>
+
+<ng-template #spans let-line>
+  @for (s of line; track $index) {
+    @if (s.href) {
+      <a [href]="s.href" target="_blank" rel="noopener noreferrer" (click)="$event.stopPropagation()">{{ s.text }}</a>
+    } @else {
+      <span [style.font-weight]="s.bold ? 600 : null" [style.font-style]="s.italic ? 'italic' : null" [style.color]="s.color">{{ s.text }}</span>
+    }
+  }
+</ng-template>

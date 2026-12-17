@@ -12,9 +12,9 @@ h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
 .btn-primary:hover { background: #1d4ed8; }
 
 .search { position: relative; width: 360px; max-width: 100%; margin-bottom: 16px; }
-.search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #8a9099; pointer-events: none; }
+.search-icon { position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%); color: #8a9099; pointer-events: none; }
 .search input {
-  width: 100%; height: 34px; padding: 0 12px 0 36px;
+  width: 100%; height: 34px; padding-block: 0; padding-inline: 36px 12px;
   border: 1px solid #cfd4da; border-radius: 6px; background: #fff;
 }
 .search input:focus { outline: 2px solid rgba(37, 99, 235, .25); border-color: #2563eb; }
@@ -25,7 +25,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
 }
 table { width: 100%; border-collapse: collapse; }
 th {
-  text-align: left; padding: 10px 16px; font-size: 11px; font-weight: 600;
+  text-align: start; padding: 10px 16px; font-size: 11px; font-weight: 600;
   letter-spacing: .04em; text-transform: uppercase; color: #8a9099; background: #f6f7f9;
 }
 td { padding: 9px 16px; border-top: 1px solid #e3e6ea; vertical-align: middle; font-size: 13px; }
@@ -58,5 +58,19 @@ tbody tr:hover { background: #fafbfc; }
 .empty { text-align: center; color: #8a9099; padding: 32px; }
 
 @media (max-width: 700px) {
-  :host { display: block; overflow-x: auto; }
+  .page { padding: 20px 12px; }
+  .head { flex-direction: column; margin-bottom: 16px; }
+  .subtitle { margin-bottom: 0; }
+  /* Chaque ligne devient une carte : aucune action cachée hors de l'écran */
+  thead { display: none; }
+  table, tbody { display: block; }
+  tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border-top: 1px solid #e3e6ea; }
+  td { padding: 0; border: 0; }
+  td:first-child { flex: 1 0 100%; }
+  td.actions { flex: 1 0 100%; justify-content: flex-start; }
+  .usages { padding-top: 0; }
+}
+@media (pointer: coarse) {
+  .btn-primary, .search input, .usage { min-height: 44px; }
+  .actions button { align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
 }

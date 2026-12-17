@@ -49,6 +49,9 @@ describe('Import et export d’un tableau de bord', () => {
     expect(broken((f) => (f.dashboard.widgets[0].kind = 'inconnu'))).toBeNull();
     expect(broken((f) => (f.dashboard.widgets[0].width = -3))).toBeNull();
     expect(broken((f) => (f.queries[0].sourceIds = ['source-inconnue']))).toBeNull();
+    expect(broken((f) => (f.dashboard.widgets[0].options = { icon: 'inconnue' }))).toBeNull();
+    expect(broken((f) => (f.dashboard.widgets[0].options = { background: 'url(https://x.tn/a.png)' }))).toBeNull();
+    expect(broken((f) => (f.dashboard.widgets[0].options = { icon: 'wallet', background: '#eff6ff', min: 0 }))).not.toBeNull();
     expect(broken(() => {})).not.toBeNull();
   });
 });

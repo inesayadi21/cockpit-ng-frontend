@@ -1,3 +1,4 @@
+import { PluralPipe, t, TranslatePipe } from '../../services/i18n';
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +13,7 @@ import { DashboardTransfer } from '../../services/dashboard-transfer';
 
 @Component({
   selector: 'app-dashboard-home',
-  imports: [CommonModule, FormsModule, LucideAngularModule, NewDashboardModal, ShareModal],
+  imports: [TranslatePipe, PluralPipe, CommonModule, FormsModule, LucideAngularModule, NewDashboardModal, ShareModal],
   templateUrl: './dashboard-home.html',
   styleUrl: './dashboard-home.css',
 })
@@ -154,8 +155,8 @@ export class DashboardHome implements OnInit {
     this.importError = id
       ? ''
       : tooBig
-        ? `« ${file.name} » est trop volumineux (2 Mo maximum).`
-        : `« ${file.name} » n'est pas une configuration de tableau de bord valable. Rien n'a été importé.`;
+        ? t('« {0} » est trop volumineux (2 Mo maximum).', file.name)
+        : t('« {0} » n’est pas une configuration de tableau de bord valable. Rien n’a été importé.', file.name);
     this.cdr.markForCheck();
     if (id) this.router.navigate(['/dashboard', id]);
   }
@@ -194,7 +195,7 @@ export class DashboardHome implements OnInit {
 
   deleteDashboard(d: DashboardSummary) {
     this.closeMenu();
-    if (confirm(`Supprimer le tableau de bord « ${d.name} » ?`)) {
+    if (confirm(t('Supprimer le tableau de bord « {0} » ?', d.name))) {
       this.dataService.deleteDashboard(d.id);
     }
   }

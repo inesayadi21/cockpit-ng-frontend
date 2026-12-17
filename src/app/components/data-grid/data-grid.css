@@ -2,15 +2,15 @@
 .search { height: 28px; flex-shrink: 0; border: 1px solid #cfd4da; border-radius: 6px; padding: 0 10px; font-size: 12px; }
 .scroll { flex: 1; min-height: 0; overflow: auto; border: 1px solid #e3e6ea; border-radius: 6px; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
-th { position: sticky; top: 0; background: #f6f7f9; text-align: left; border-bottom: 1px solid #e3e6ea; }
+th { position: sticky; top: 0; background: #f6f7f9; text-align: start; border-bottom: 1px solid #e3e6ea; }
 th button { display: inline-flex; gap: 4px; background: none; border: 0; padding: 6px 8px; font-size: 11px; font-weight: 600; color: #4a5058; cursor: pointer; white-space: nowrap; }
 th span { color: #b4bac2; }
 th span.on { color: #2563eb; }
 td { padding: 6px 8px; border-bottom: 1px solid #eceef1; color: #1a1d21; }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
+.num { text-align: end; font-variant-numeric: tabular-nums; }
 .none { text-align: center; color: #6b7280; }
 .foot { display: flex; align-items: center; gap: 8px; flex-shrink: 0; font-size: 11px; color: #6b7280; }
-.foot select { margin-left: auto; height: 24px; border: 1px solid #e3e6ea; border-radius: 4px; font-size: 11px; background: white; }
+.foot select { margin-inline-start: auto; height: 24px; border: 1px solid #e3e6ea; border-radius: 4px; font-size: 11px; background: white; }
 .foot button { width: 24px; height: 24px; border: 1px solid #e3e6ea; border-radius: 4px; background: white; cursor: pointer; }
 .foot button:disabled { opacity: 0.4; cursor: default; }
 
@@ -22,3 +22,18 @@ tfoot td { position: sticky; bottom: 0; background: #f6f7f9; border-top: 1px sol
 td.good, tr.clickable:hover td.good { background: #f0fdf4; color: #15803d; font-weight: 600; }
 td.warn, tr.clickable:hover td.warn { background: #fffbeb; color: #b45309; font-weight: 600; }
 td.bad, tr.clickable:hover td.bad { background: #fef2f2; color: #b91c1c; font-weight: 600; }
+
+/* Colonnes déplaçables et redimensionnables */
+th.dragged { opacity: 0.5; }
+th .resize { position: absolute; top: 0; bottom: 0; inset-inline-end: 0; width: 8px; cursor: col-resize; touch-action: none; }
+th .resize:hover { background: #bfdbfe; }
+td, th button { overflow: hidden; text-overflow: ellipsis; }
+th button { max-width: 100%; }
+.foot .reset { width: auto; padding: 0 8px; font-size: 11px; color: #2563eb; }
+@media (pointer: coarse) {
+  .search, .foot select, .foot button { height: 40px; min-width: 40px; }
+  th .resize { width: 20px; }
+}
+
+/* En arabe, les nombres gardent leur sens de lecture (« 1 500 TND ») */
+:host-context([dir='rtl']) td.num { direction: ltr; text-align: left; }

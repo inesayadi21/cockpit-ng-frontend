@@ -1,10 +1,23 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { PluralPipe, TranslatePipe } from '../../services/i18n';
+import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { CellRule } from '../../services/dashboard-data';
-import { compareCells, formatValue, matches, Row, Table } from '../../services/query-engine';
+import { Column, compareCells, formatValue, matches, Row, Table } from '../../services/query-engine';
 
-/** Tableau avec recherche, tri par colonne et pagination. */
+/** Disposition choisie par l'utilisateur : ordre et largeur des colonnes. */
+interface ColumnLayout {
+  order: string[];
+  widths: Record<string, number>;
+}
+
+/** Tableau avec recherche, tri, pagination, colonnes déplaçables et redimensionnables. */
 @Component({
   selector: 'app-data-grid',
+  host: {
+    '(window:pointermove)': 'onPointerMove($event)',
+    '(window:pointerup)': 'endResize()',
+    '(window:pointercancel)': 'endResize()',
+  },
+  imports: [TranslatePipe, PluralPipe],
   templateUrl: './data-grid.html',
   styleUrl: './data-grid.css',
 })
@@ -15,6 +28,25 @@ export class DataGrid {
   /** Vrai si un clic sur une ligne déclenche quelque chose */
   clickable = input(false);
   rowClick = output<Row>();
+
+  /** Sous quel nom mémoriser la disposition ; vide = elle est oubliée en quittant la page */
+  storageKey = input('');
+
+  layout = linkedSignal<ColumnLayout>(() => this.loadLayout(this.storageKey()));
+  dragged = signal('');
+  private resizing: { id: string; startX: number; startWidth: number; sign: number } | null = null;
+
+  /** Colonnes dans l'ordre choisi ; une colonne ajoutée depuis à la requête se range à la fin. */
+  cols = computed<Column[]>(() => {
+    const rank = (id: string) => {
+      const i = this.layout().order.indexOf(id);
+      return i < 0 ? Infinity : i;
+    };
+    return this.table()
+      .cols.map((c, i) => ({ c, i }))
+      .sort((a, b) => rank(a.c.id) - rank(b.c.id) || a.i - b.i)
+      .map(({ c }) => c);
+  });
 
   readonly pageSizes = [10, 25, 50, 100];
   readonly format = formatValue;
@@ -46,7 +78,7 @@ export class DataGrid {
 
   /** Totaux de toutes les lignes trouvées, pas seulement de la page affichée. */
   totals = computed(() =>
-    this.table().cols.map((c) =>
+    this.cols().map((c) =>
       c.type === 'amount' || c.type === 'number'
         ? formatValue(
             this.rows().reduce((sum, r) => sum + (Number(r[c.id]) || 0), 0),
@@ -62,6 +94,80 @@ export class DataGrid {
       (r) => r.columnId === columnId && r.value.trim() && matches(row[columnId], r.operator, r.value),
     );
     return rule?.level ?? '';
+  }
+
+  // ---------- Ordre et largeur des colonnes ----------
+
+  moveColumn(id: string, targetId: string | undefined): void {
+    if (!id || !targetId || id === targetId) return;
+    const ids = this.cols().map((c) => c.id);
+    const to = ids.indexOf(targetId);
+    const order = ids.filter((x) => x !== id);
+    order.splice(to, 0, id);
+    this.saveLayout({ ...this.layout(), order });
+  }
+
+  /** Au clavier : Alt + flèche déplace la colonne, Maj + flèche change sa largeur. */
+  onHeaderKey(event: KeyboardEvent, index: number, header: HTMLElement): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const rtl = getComputedStyle(header).direction === 'rtl';
+    const step = (event.key === 'ArrowRight') === !rtl ? 1 : -1;
+    const id = this.cols()[index].id;
+    if (event.altKey) this.moveColumn(id, this.cols()[index + step]?.id);
+    else if (event.shiftKey) {
+      this.setWidth(id, header.offsetWidth + step * 16);
+      this.saveLayout(this.layout());
+    } else return;
+    event.preventDefault();
+  }
+
+  startResize(event: PointerEvent, id: string, header: HTMLElement): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const sign = getComputedStyle(header).direction === 'rtl' ? -1 : 1;
+    this.resizing = { id, startX: event.clientX, startWidth: header.offsetWidth, sign };
+  }
+
+  onPointerMove(event: PointerEvent): void {
+    const r = this.resizing;
+    if (r) this.setWidth(r.id, r.startWidth + (event.clientX - r.startX) * r.sign);
+  }
+
+  endResize(): void {
+    if (!this.resizing) return;
+    this.resizing = null;
+    this.saveLayout(this.layout());
+  }
+
+  private setWidth(id: string, width: number): void {
+    const widths = { ...this.layout().widths, [id]: Math.max(60, Math.min(800, Math.round(width))) };
+    this.layout.update((l) => ({ ...l, widths }));
+  }
+
+  resetLayout(): void {
+    this.saveLayout({ order: [], widths: {} });
+  }
+
+  customized = computed(() => this.layout().order.length > 0 || Object.keys(this.layout().widths).length > 0);
+
+  private loadLayout(key: string): ColumnLayout {
+    try {
+      const saved = key ? JSON.parse(localStorage.getItem('cockpitng.grid.' + key) ?? 'null') : null;
+      if (Array.isArray(saved?.order) && typeof saved.widths === 'object' && saved.widths) return saved;
+    } catch {
+      /* disposition illisible : on repart de celle de la requête */
+    }
+    return { order: [], widths: {} };
+  }
+
+  private saveLayout(layout: ColumnLayout): void {
+    this.layout.set(layout);
+    if (!this.storageKey()) return;
+    try {
+      localStorage.setItem('cockpitng.grid.' + this.storageKey(), JSON.stringify(layout));
+    } catch {
+      /* stockage indisponible : la disposition ne sera pas mémorisée */
+    }
   }
 
   isNumber(type: string): boolean {

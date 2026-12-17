@@ -1,5 +1,6 @@
-import { RuntimeFilter } from '../models/query';
+import { DataQuery, FieldType, FilterOperator, RuntimeFilter } from '../models/query';
 import { DashboardWidget, FilterDef, FilterValue } from './dashboard-data';
+import { conditionKey, fieldValues, queryFields } from './query-engine';
 
 const UNIVERSAL = ['', 'tous', 'toutes'];
 
@@ -52,7 +53,66 @@ function toRuntimeFilter(f: FilterDef): RuntimeFilter {
 export function widgetFilters(w: DashboardWidget, globals: RuntimeFilter[]): RuntimeFilter[] {
   const own = (w.filters ?? []).filter((f) => f.fieldId && f.value.trim());
   const applied = globals.filter(
-    (g) => !g.excludedWidgets?.includes(w.id) && !own.some((f) => f.fieldId === g.fieldId),
+    (g) => g.conditionKey || (!g.excludedWidgets?.includes(w.id) && !own.some((f) => f.fieldId === g.fieldId)),
   );
   return [...applied, ...own];
+}
+
+/** Filtre laissé au choix du lecteur : critère de requête ou filtre propre à un widget. */
+export interface ReaderFilter {
+  key: string;
+  label: string;
+  /** Titre(s) des widgets concernés */
+  scope: string;
+  operator: FilterOperator;
+  type: FieldType;
+  /** Valeurs proposées ; vide = saisie libre */
+  options: string[];
+  defaultValue: string;
+}
+
+export const widgetFilterKey = (w: DashboardWidget, index: number) =>
+  `${w.id}/${index}/${w.filters?.[index].fieldId}`;
+
+/** Rassemble les filtres paramétrables d'un tableau de bord, sans doublon si une requête sert plusieurs fois. */
+export function readerFilters(
+  widgets: DashboardWidget[],
+  find: (id: string | undefined) => DataQuery | undefined,
+): ReaderFilter[] {
+  const list = new Map<string, ReaderFilter>();
+  const add = (key: string, w: DashboardWidget, query: DataQuery, f: RuntimeFilter) => {
+    const known = list.get(key);
+    if (known) {
+      known.scope += ', ' + w.title;
+      return;
+    }
+    const field = queryFields(query).find((x) => x.id === f.fieldId);
+    if (!field) return;
+    const exact = f.operator === 'eq' || f.operator === 'neq';
+    list.set(key, {
+      key,
+      label: field.label,
+      scope: w.title,
+      operator: f.operator,
+      type: field.type,
+      options: exact && field.type === 'text' ? fieldValues(field.id) : [],
+      defaultValue: f.value,
+    });
+  };
+  for (const w of widgets) {
+    const query = find(w.queryId);
+    if (!query) continue;
+    query.conditions.forEach((c, i) => c.parametric && add(conditionKey(query, i), w, query, c));
+    w.filters?.forEach((f, i) => f.parametric && add(widgetFilterKey(w, i), w, query, f));
+  }
+  return [...list.values()];
+}
+
+/** Remplace les valeurs des filtres d'un widget par celles que le lecteur a choisies. */
+export function withReaderValues(w: DashboardWidget, values: Record<string, string>): DashboardWidget {
+  if (!w.filters?.some((f) => f.parametric)) return w;
+  return {
+    ...w,
+    filters: w.filters.map((f, i) => (f.parametric ? { ...f, value: values[widgetFilterKey(w, i)] ?? f.value } : f)),
+  };
 }

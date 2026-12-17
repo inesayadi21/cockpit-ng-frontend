@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { DataQuery } from '../models/query';
 import {
-  DashboardConfig, DashboardDataService, DashboardMeta, DashboardWidget, FilterDef, WidgetKind,
+  DashboardConfig, DashboardDataService, DashboardMeta, DashboardWidget, FilterDef, KPI_ICONS, WidgetKind,
 } from './dashboard-data';
 import { resolveCollisions } from './dashboard-layout';
 import { DATA_SOURCES } from './demo-data';
@@ -25,15 +25,39 @@ const isText = (v: unknown): v is string => typeof v === 'string';
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every(isText);
 const isList = (v: unknown, check: (x: Data) => boolean): boolean =>
   Array.isArray(v) && v.every((x) => isObject(x) && check(x));
+const isFlag = (v: unknown) => typeof v === 'boolean';
 const optional = (v: unknown, check: (x: unknown) => boolean) => v === undefined || check(v);
 
-const isRuntimeFilter = (f: Data) => isText(f['fieldId']) && isText(f['operator']) && isText(f['value']);
+const isRuntimeFilter = (f: Data) => isText(f['fieldId']) && isText(f['operator']) && isText(f['value']) &&
+  optional(f['parametric'], isFlag);
+
+/** Seules des couleurs « #rrggbb » : une image distante dans un fond pourrait servir à pister le lecteur. */
+const isColor = (v: unknown) => isText(v) && /^#[0-9a-f]{6}$/i.test(v);
+const oneOf = (...list: string[]) => (v: unknown) => isText(v) && list.includes(v);
+
+/** Options dont une valeur imprévue casserait l'affichage. */
+const OPTION_CHECKS: Record<string, (v: unknown) => boolean> = {
+  color: isColor,
+  background: isColor,
+  icon: oneOf(...KPI_ICONS.map((i) => i.id)),
+  subtitle: isText,
+  centerText: isText,
+  min: (v) => typeof v === 'number',
+  series: oneOf('category', 'measures'),
+  timeUnit: oneOf('day', 'week', 'month', 'quarter', 'year'),
+  palette: oneOf('single', 'coldhot'),
+  textSize: oneOf('small', 'normal', 'large'),
+  textAlign: oneOf('start', 'center', 'end'),
+  frame: oneOf('card', 'border', 'none'),
+};
 
 const isWidget = (w: Data) =>
   isText(w['id']) && isText(w['title']) && KINDS.includes(w['kind'] as WidgetKind) &&
   ['col', 'row', 'width', 'height'].every((k) => Number.isInteger(w[k]) && (w[k] as number) >= 1 && (w[k] as number) <= 500) &&
   optional(w['filters'], (f) => isList(f, isRuntimeFilter)) &&
-  optional(w['options'], (o) => isObject(o) && optional(o['rules'], (r) =>
+  optional(w['text'], isText) &&
+  optional(w['options'], (o) => isObject(o) &&
+    Object.entries(OPTION_CHECKS).every(([key, check]) => optional(o[key], check)) && optional(o['rules'], (r) =>
     isList(r, (x) => isText(x['columnId']) && isText(x['operator']) && isText(x['value']))));
 
 const isFilter = (f: Data) =>

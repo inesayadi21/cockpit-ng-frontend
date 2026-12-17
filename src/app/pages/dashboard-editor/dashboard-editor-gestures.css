@@ -1,0 +1,95 @@
+/* ---------- Poignées de redimensionnement (bord droit, bord bas, coin) ---------- */
+.handle {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: white;
+  border: 1px solid #bfd3fb;
+  border-radius: 6px;
+  color: #2563eb;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.12s;
+  user-select: none;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+}
+
+.canvas-widget:hover .handle,
+.canvas-widget.selected .handle {
+  opacity: 1;
+}
+
+.handle:hover {
+  background: #eff4ff;
+}
+
+.handle-x {
+  inset-inline-end: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 28px;
+  cursor: ew-resize;
+}
+
+.handle-y {
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 14px;
+  cursor: ns-resize;
+}
+
+.handle-xy {
+  inset-inline-end: 2px;
+  bottom: 2px;
+  width: 22px;
+  height: 22px;
+  cursor: nwse-resize;
+}
+
+/* ---------- Compléments ---------- */
+input.dashboard-title { border: 1px solid transparent; border-radius: 4px; padding: 4px 6px; flex: 0 1 260px; background: none; }
+input.dashboard-title:hover, input.dashboard-title:focus { border-color: #d1d5db; background: #f9fafb; }
+.unsaved { font-size: 11px; color: #92400e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid-empty { grid-column: 1 / -1; grid-row: 4; margin: 0; text-align: center; font-size: 13px; color: #6b7280; }
+.own-filter { position: relative; display: grid; gap: 6px; padding-block: 10px; padding-inline: 10px 34px; margin-bottom: 8px; border: 1px solid #e5e7eb; border-radius: 6px; }
+.own-filter .delete-btn { position: absolute; top: 8px; inset-inline-end: 4px; }
+.not-found { padding: 48px 16px; text-align: center; font-size: 13px; color: #6b7280; }
+.not-found .btn-primary { margin: 0 auto; }
+.widget-card-footer span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.recovered { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #eff4ff; border-bottom: 1px solid #bfdbfe; font-size: 12px; color: #1e3a8a; }
+.widget-item { cursor: grab; }
+.dragging, .dragging * { cursor: grabbing !important; user-select: none; }
+.canvas-widget.dropping { outline: 2px dashed #2563eb; outline-offset: -2px; opacity: 0.8; }
+.drag-ghost { position: fixed; z-index: 200; pointer-events: none; padding: 6px 12px; border-radius: 6px; background: #2563eb; color: white; font-size: 12px; box-shadow: 0 4px 12px rgba(16, 24, 40, 0.25); }
+/* Le doigt déplace le widget au lieu de faire défiler la page */
+.drag-handle, .handle { touch-action: none; }
+@media (pointer: coarse) {
+  .drag-handle { padding: 8px; margin: -8px; }
+  .handle-x { width: 24px; height: 44px; }
+  .handle-y { width: 44px; height: 24px; }
+  .handle-xy { width: 32px; height: 32px; }
+}
+/* Téléphone : catalogue, grille (à faire glisser) et réglages l'un sous l'autre */
+@media (max-width: 767px) {
+  .editor-topbar { flex-wrap: wrap; gap: 8px 12px; }
+  input.dashboard-title { flex: 1 1 140px; }
+  .topbar-actions { flex: 1 1 100%; margin-inline-start: 0; flex-wrap: wrap; }
+  .editor-body { flex-direction: column; overflow-y: auto; }
+  .widget-catalog { display: flex; flex: none; gap: 4px; width: 100%; overflow-x: auto; padding: 8px; border-bottom: 1px solid #e5e7eb; }
+  .widget-catalog h3, .widget-search, .widget-desc { display: none; }
+  .widget-item { flex-direction: column; align-items: center; width: 84px; flex-shrink: 0; padding: 6px 4px; text-align: center; }
+  .widget-name { font-size: 11px; }
+  .canvas-area { flex: none; width: 100%; padding: 12px; }
+  .canvas-grid { width: 720px; }
+  .config-panel, .config-panel-empty { flex: none; width: 100%; border-inline-start: 0; border-top: 1px solid #e5e7eb; }
+}
+.canvas-widget:not(.selected).frame-border { box-shadow: none; border: 1px solid #cfd4da; }
+.canvas-widget:not(.selected).frame-none { box-shadow: none; border-color: transparent; background-color: transparent; }
+.text-tools { display: flex; gap: 4px; margin-bottom: 6px; }
+.text-tools button, .text-tools select { height: 30px; min-width: 30px; border: 1px solid #d1d5db; border-radius: 6px; background: white; font-size: 12px; cursor: pointer; }

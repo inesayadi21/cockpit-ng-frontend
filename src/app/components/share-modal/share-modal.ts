@@ -1,3 +1,4 @@
+import { TranslatePipe } from '../../services/i18n';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -11,7 +12,7 @@ interface SharedPerson {
 @Component({
   selector: 'app-share-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [TranslatePipe, CommonModule, FormsModule],
   templateUrl: './share-modal.html',
   styleUrl: './share-modal.css',
 })

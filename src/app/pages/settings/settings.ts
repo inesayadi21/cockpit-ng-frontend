@@ -1,9 +1,10 @@
+import { TranslatePipe } from '../../services/i18n';
 import { Component } from '@angular/core';
 import { LucideAngularModule, Clock, FileText, ShieldCheck, History } from 'lucide-angular';
 
 @Component({
   selector: 'app-settings',
-  imports: [LucideAngularModule],
+  imports: [TranslatePipe, LucideAngularModule],
   templateUrl: './settings.html',
   styleUrl: './settings.css',
 })

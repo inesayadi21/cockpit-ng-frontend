@@ -1,5 +1,19 @@
+import { t } from './i18n';
 import { Injectable } from '@angular/core';
 import { FilterOperator, RuntimeFilter } from '../models/query';
+import { TimeUnit } from './query-engine';
+
+/** Icônes proposées pour un indicateur ; elles doivent être déclarées dans app.config.ts. */
+export const KPI_ICONS = [
+  { id: 'wallet', label: 'Portefeuille' },
+  { id: 'trending-up', label: 'Progression' },
+  { id: 'users', label: 'Personnes' },
+  { id: 'calendar-days', label: 'Calendrier' },
+  { id: 'percent', label: 'Pourcentage' },
+  { id: 'shopping-cart', label: 'Panier' },
+  { id: 'stethoscope', label: 'Santé' },
+  { id: 'file-text', label: 'Document' },
+];
 
 export type WidgetKind =
   | 'kpi' | 'bar' | 'stacked' | 'line' | 'pie' | 'donut' | 'heatmap' | 'gauge' | 'table' | 'text';
@@ -28,6 +42,24 @@ export interface WidgetOptions {
   orientation?: 'vertical' | 'horizontal';
   /** Barres empilées ramenées à 100 % */
   percent?: boolean;
+  /** Courbes et barres : plusieurs séries, par deuxième catégorie ou par champ numérique */
+  series?: 'category' | 'measures';
+  /** Finesse de l'axe du temps, si la requête contient une date */
+  timeUnit?: TimeUnit;
+  /** KPI : texte sous la valeur et icône */
+  subtitle?: string;
+  icon?: string;
+  /** Jauge : valeur de départ (0 par défaut) */
+  min?: number;
+  /** Anneau : texte au centre, à la place du total */
+  centerText?: string;
+  /** Carte de chaleur : une couleur, ou du froid au chaud */
+  palette?: 'single' | 'coldhot';
+  textSize?: 'small' | 'normal' | 'large';
+  textAlign?: 'start' | 'center' | 'end';
+  /** Encadré du widget */
+  frame?: 'card' | 'border' | 'none';
+  background?: string;
   showPoints?: boolean;
   showArea?: boolean;
   /** Anneau : total au centre */
@@ -143,11 +175,11 @@ export interface DashboardSummary extends DashboardMeta {
 
 function relativeLabel(iso: string): string {
   const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (minutes < 1) return "à l'instant";
-  if (minutes < 60) return `il y a ${minutes} min`;
+  if (minutes < 1) return t('à l’instant');
+  if (minutes < 60) return t('il y a {0} min', minutes);
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `il y a ${hours} h`;
-  return `il y a ${Math.floor(hours / 24)} j`;
+  if (hours < 24) return t('il y a {0} h', hours);
+  return t('il y a {0} j', Math.floor(hours / 24));
 }
 
 function daysAgo(days: number): string {
@@ -353,7 +385,7 @@ export class DashboardDataService {
     content?: Omit<DashboardConfig, 'id' | 'name' | 'status'>;
   }): DashboardSummary {
     const id = 'd-' + crypto.randomUUID();
-    const name = input.name?.trim() || 'Nouveau tableau de bord';
+    const name = input.name?.trim() || t('Nouveau tableau de bord');
     const model = input.content ?? this.templates[input.template ?? ''];
     const base: Omit<DashboardConfig, 'id' | 'name' | 'status'> = model
       ? structuredClone(model)
@@ -385,7 +417,7 @@ export class DashboardDataService {
     const copyId = 'd-' + crypto.randomUUID();
     const copy: DashboardConfig = JSON.parse(JSON.stringify(src));
     copy.id = copyId;
-    copy.name = src.name + ' (copie)';
+    copy.name = src.name + ' ' + t('(copie)');
     copy.status = 'Brouillon';
     this.dashboards[copyId] = copy;
     this.metas.unshift({

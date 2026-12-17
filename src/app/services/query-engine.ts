@@ -1,3 +1,4 @@
+import { plural, t } from './i18n';
 import {
   AGG_COLUMN,
   Aggregation,
@@ -48,6 +49,16 @@ const AGG_LABEL: Record<Aggregation, string> = {
   count: 'Comptage',
 };
 
+/** Finesse de l'axe du temps. */
+export type TimeUnit = 'day' | 'week' | 'month' | 'quarter' | 'year';
+
+export interface ChartOptions {
+  /** Regroupe selon la date de la requête, au lieu de sa première catégorie */
+  timeUnit?: TimeUnit;
+  /** Séries : deuxième catégorie (par défaut) ou une série par champ numérique */
+  series?: 'category' | 'measures';
+}
+
 const MONTHS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
 
 // ---------- Champs ----------
@@ -62,7 +73,7 @@ export function sourceSummary(query: DataQuery): string {
   const s = query.sourceIds.length;
   const t = query.transformations.length;
   return (
-    `${s} source${s > 1 ? 's' : ''}` + (t ? ` · ${t} transformation${t > 1 ? 's' : ''}` : '')
+    plural(s, 'source') + (t ? ` · ${plural(t, 'transformation')}` : '')
   );
 }
 
@@ -257,13 +268,29 @@ function transform(rows: Row[], t: QueryTransformation): Row[] {
 
 // ---------- Exécution ----------
 
+/** Identifie un critère paramétrable, même si deux requêtes ont des critères numérotés pareil. */
+export function conditionKey(query: DataQuery, index: number): string {
+  return `${query.id}/${index}/${query.conditions[index].fieldId}`;
+}
+
+/** Critères réellement appliqués : ceux que le lecteur a vidés disparaissent. */
+function activeConditions(query: DataQuery, filters: RuntimeFilter[]) {
+  return query.conditions.flatMap((c, i) => {
+    if (!c.parametric) return [c];
+    const chosen = filters.find((f) => f.conditionKey === conditionKey(query, i));
+    const value = chosen ? chosen.value : c.value;
+    return value.trim() ? [{ ...c, value }] : [];
+  });
+}
+
 /** Lignes détaillées : relations, conditions, filtres d'affichage, transformations, tri. */
-function detailRows(query: DataQuery, filters: RuntimeFilter[]): Row[] {
+export function detailRows(query: DataQuery, filters: RuntimeFilter[]): Row[] {
   let rows = joinedRows(query);
 
-  if (query.conditions.length) {
+  const conditions = activeConditions(query, filters);
+  if (conditions.length) {
     rows = rows.filter((row) =>
-      query.conditions.reduce((ok, c, i) => {
+      conditions.reduce((ok, c, i) => {
         const pass = matches(row[c.fieldId], c.operator, c.value);
         if (i === 0) return pass;
         return c.logical === 'AND' ? ok && pass : ok || pass;
@@ -273,7 +300,7 @@ function detailRows(query: DataQuery, filters: RuntimeFilter[]): Row[] {
 
   // Un filtre ne concerne que les requêtes qui contiennent le champ visé
   const known = new Set(queryFields(query).map((f) => f.id));
-  for (const f of filters.filter((x) => known.has(x.fieldId))) {
+  for (const f of filters.filter((x) => !x.conditionKey && known.has(x.fieldId))) {
     rows = rows.filter((row) => matches(row[f.fieldId], f.operator, f.value));
   }
 
@@ -315,8 +342,8 @@ function groupRows(rows: Row[], fieldIds: string[]): Row[][] {
   return [...groups.values()];
 }
 
-/** Tableau détaillé : données brutes, export et widget « tableau de données ». */
-export function displayTable(query: DataQuery, filters: RuntimeFilter[] = []): Table {
+/** Colonnes du tableau détaillé : champs choisis (renommés au besoin) puis colonnes calculées. */
+export function displayColumns(query: DataQuery): Column[] {
   const fields = queryFields(query);
   const renamed = new Map(
     query.transformations
@@ -332,7 +359,19 @@ export function displayTable(query: DataQuery, filters: RuntimeFilter[] = []): T
       cols.push({ id: t.outputLabel, label: t.outputLabel, type: 'number' });
     }
   }
-  return { cols, rows: limited(query, detailRows(query, filters)) };
+  return cols;
+}
+
+/** Tableau détaillé : données brutes, export et widget « tableau de données ». */
+export function displayTable(query: DataQuery, filters: RuntimeFilter[] = []): Table {
+  return { cols: displayColumns(query), rows: limited(query, detailRows(query, filters)) };
+}
+
+/** Valeurs distinctes d'un champ, lues dans les données de sa source (100 au plus). */
+export function fieldValues(fieldId: string): string[] {
+  const source = DATA_SOURCES.find((s) => s.fields.some((f) => f.id === fieldId));
+  const rows: Row[] = (source && DEMO_SOURCE_ROWS[source.id]) ?? [];
+  return [...new Set(rows.map((r) => String(r[fieldId] ?? '')).filter(Boolean))].slice(0, 100);
 }
 
 /** Résultat final de la requête, agrégation comprise (aperçu de l'assistant). */
@@ -360,7 +399,7 @@ export function resultTable(query: DataQuery): Table {
       ...detail.cols.filter((c) => query.groupByFieldIds.includes(c.id)),
       {
         id: AGG_COLUMN,
-        label: `${AGG_LABEL[query.aggregation]} de ${source?.label ?? field}`,
+        label: t('{0} de {1}', t(AGG_LABEL[query.aggregation]), source?.label ?? field),
         type: query.aggregation === 'count' ? 'number' : (source?.type ?? 'number'),
       },
     ],
@@ -389,7 +428,7 @@ export function isAmountQuery(query: DataQuery): boolean {
   return query.aggregation !== 'count' && chartFields(query).measure?.type === 'amount';
 }
 
-function measureOf(rows: Row[], query: DataQuery, measure?: DataField): number {
+function measureOf(rows: Row[], query: DataQuery, measure?: { id: string }): number {
   if (!measure) return rows.length; // aucun champ numérique : on compte les lignes
   return aggregate(
     rows.map((r) => Number(r[measure.id]) || 0),
@@ -397,11 +436,79 @@ function measureOf(rows: Row[], query: DataQuery, measure?: DataField): number {
   );
 }
 
-/** Points « libellé / valeur » pour KPI, barres, courbes, secteurs et jauge. */
-export function chartPoints(query: DataQuery, filters: RuntimeFilter[] = []): ChartPoint[] {
+/** Colonne ajoutée aux lignes quand on regroupe par jour, semaine, mois… */
+const TIME = '__periode';
+
+/** Date utilisable comme axe du temps : choisie dans la requête et non transformée. */
+export function timeField(query: DataQuery): DataField | undefined {
+  const changed = query.transformations.filter((t) => t.type === 'format').map((t) => t.fieldId);
+  return queryFields(query).find(
+    (f) => f.type === 'date' && query.selectedFieldIds.includes(f.id) && !changed.includes(f.id),
+  );
+}
+
+export function periodLabel(value: Cell, unit: TimeUnit): string | null {
+  const date = new Date(String(value ?? ''));
+  if (Number.isNaN(date.getTime())) return null;
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth();
+  const day = (d: Date) =>
+    `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+  switch (unit) {
+    case 'day':
+      return day(date);
+    case 'week': {
+      // Semaine désignée par son lundi
+      const monday = new Date(date);
+      monday.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+      return day(monday);
+    }
+    case 'month':
+      return `${MONTHS[month]} ${year}`;
+    case 'quarter':
+      return `T${Math.floor(month / 3) + 1} ${year}`;
+    case 'year':
+      return String(year);
+  }
+}
+
+/** Lignes et champs d'un graphique ; avec une période, les lignes sont rangées dans l'ordre du temps. */
+function chartRows(
+  query: DataQuery,
+  filters: RuntimeFilter[],
+  options: ChartOptions,
+): { rows: Row[]; categories: string[]; measure?: DataField } {
   const { categories, measure } = chartFields(query);
+  const rows = detailRows(query, filters);
+  const unit = options.timeUnit;
+  const time = unit && timeField(query);
+  if (!unit || !time) return { rows, categories, measure };
+  return {
+    rows: rows
+      .flatMap((r) => {
+        const label = periodLabel(r[time.id], unit);
+        return label ? [{ ...r, [TIME]: label }] : [];
+      })
+      .sort((a: Row, b: Row) => String(a[time.id]).localeCompare(String(b[time.id]))),
+    categories: [TIME, ...categories.filter((id) => id !== time.id)],
+    measure,
+  };
+}
+
+/** Champs numériques d'une requête, colonnes calculées comprises : une série chacun. */
+export function measureFields(query: DataQuery): Column[] {
+  return displayColumns(query).filter((c) => isNumeric(c.type));
+}
+
+/** Points « libellé / valeur » pour KPI, barres, courbes, secteurs et jauge. */
+export function chartPoints(
+  query: DataQuery,
+  filters: RuntimeFilter[] = [],
+  options: ChartOptions = {},
+): ChartPoint[] {
+  const { rows, categories, measure } = chartRows(query, filters, options);
   const label = categories[0];
-  const points = groupRows(detailRows(query, filters), label ? [label] : []).map((group) => ({
+  const points = groupRows(rows, label ? [label] : []).map((group) => ({
     label: label ? String(group[0][label] ?? 'Sans libellé') : 'Total',
     value: measureOf(group, query, measure),
   }));
@@ -413,13 +520,27 @@ export function chartPoints(query: DataQuery, filters: RuntimeFilter[] = []): Ch
 }
 
 /** Croisement de deux catégories, pour les barres empilées et la carte de chaleur. */
-export function chartMatrix(query: DataQuery, filters: RuntimeFilter[] = []): Matrix {
-  const { categories, measure } = chartFields(query);
+export function chartMatrix(
+  query: DataQuery,
+  filters: RuntimeFilter[] = [],
+  options: ChartOptions = {},
+): Matrix {
+  const { rows, categories, measure } = chartRows(query, filters, options);
   const [x, y] = categories;
-  const rows = detailRows(query, filters);
   const distinct = (id?: string) =>
     id ? [...new Set(rows.map((r) => String(r[id] ?? 'Sans libellé')))] : ['Total'];
   const labels = limited(query, distinct(x));
+
+  if (options.series === 'measures') {
+    const measures = measureFields(query);
+    const groups = labels.map((l) => rows.filter((r) => !x || String(r[x] ?? 'Sans libellé') === l));
+    return {
+      labels,
+      series: measures.map((m) => m.label),
+      values: groups.map((g) => measures.map((m) => measureOf(g, query, m))),
+    };
+  }
+
   const series = distinct(y);
   const values = labels.map((l) =>
     series.map((s) => {

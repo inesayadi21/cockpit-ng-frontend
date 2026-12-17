@@ -1,3 +1,4 @@
+import { direction, PluralPipe, t, TranslatePipe } from '../../services/i18n';
 import { ChangeDetectorRef, Component, ElementRef, HostListener, inject, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -13,7 +14,9 @@ import {
   WidgetOptions,
 } from '../../services/dashboard-data';
 import { clampBox, findFreePlace, resolveCollisions } from '../../services/dashboard-layout';
-import { Column, displayTable, queryFields, sourceSummary } from '../../services/query-engine';
+import { Column, displayColumns, measureFields, queryFields, sourceSummary, timeField } from '../../services/query-engine';
+import { KPI_ICONS } from '../../services/dashboard-data';
+import { TEXT_COLORS } from '../../services/rich-text';
 import { QueryStore } from '../../services/query-store';
 import { DataField, FilterOperator, RuntimeFilter } from '../../models/query';
 import { CHART_COLORS, WidgetContent } from '../../components/widget-content/widget-content';
@@ -33,9 +36,9 @@ type DragMode = 'move' | 'resize' | 'resize-x' | 'resize-y' | null;
 @Component({
   selector: 'app-dashboard-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, WidgetContent, DashboardSettingsModal],
+  imports: [TranslatePipe, PluralPipe, CommonModule, FormsModule, LucideAngularModule, WidgetContent, DashboardSettingsModal],
   templateUrl: './dashboard-editor.html',
-  styleUrl: './dashboard-editor.css',
+  styleUrls: ['./dashboard-editor.css', './dashboard-editor-gestures.css'],
 })
 export class DashboardEditor {
   @ViewChild('canvasGrid') canvasGridRef!: ElementRef<HTMLDivElement>;
@@ -172,7 +175,7 @@ export class DashboardEditor {
 
   goBack() {
     if (this.dirty) {
-      if (!confirm('Quitter sans enregistrer vos modifications ?')) return;
+      if (!confirm(t('Quitter sans enregistrer vos modifications ?'))) return;
       this.forgetDraft();
     }
     this.router.navigate(['/']);
@@ -189,7 +192,7 @@ export class DashboardEditor {
     if (!this.config) return;
     this.config = {
       ...this.config,
-      name: this.config.name.trim() || 'Tableau de bord sans nom',
+      name: this.config.name.trim() || t('Tableau de bord sans nom'),
       status: status ?? this.config.status,
     };
     this.dataService.saveDashboard(this.config);
@@ -236,7 +239,7 @@ export class DashboardEditor {
     return {
       id: 'w-' + crypto.randomUUID(),
       kind: wt.kind,
-      title: wt.name,
+      title: t(wt.name),
       col: 1,
       row: 1,
       width: wt.width,
@@ -265,7 +268,7 @@ export class DashboardEditor {
   }
 
   deleteWidget(w: DashboardWidget) {
-    if (!this.config || !confirm(`Supprimer le widget « ${w.title} » ?`)) return;
+    if (!this.config || !confirm(t('Supprimer le widget « {0} » ?', w.title))) return;
     this.patchConfig({ widgets: this.config.widgets.filter((x) => x.id !== w.id) });
     this.selectedId = null;
   }
@@ -315,7 +318,42 @@ export class DashboardEditor {
 
   columnsOf(w: DashboardWidget): Column[] {
     const query = this.store.find(w.queryId);
-    return query ? displayTable({ ...query, rowLimit: 1 }).cols : [];
+    return query ? displayColumns(query) : [];
+  }
+
+  hasTimeField(w: DashboardWidget): boolean {
+    const query = this.store.find(w.queryId);
+    return !!query && !!timeField(query);
+  }
+
+  measuresOf(w: DashboardWidget): Column[] {
+    const query = this.store.find(w.queryId);
+    return query ? measureFields(query) : [];
+  }
+
+  readonly kpiIcons = KPI_ICONS;
+  readonly backgrounds = [
+    { color: undefined, label: 'Blanc' },
+    { color: '#f1f5f9', label: 'Gris' },
+    { color: '#eff6ff', label: 'Bleu clair' },
+    { color: '#f0fdf4', label: 'Vert clair' },
+    { color: '#fffbeb', label: 'Jaune clair' },
+    { color: '#fef2f2', label: 'Rouge clair' },
+  ];
+  readonly textColors = Object.keys(TEXT_COLORS);
+
+  /** Entoure la sélection de marques (gras, italique, couleur) ou ajoute un début de ligne. */
+  formatText(area: HTMLTextAreaElement, before: string, after = '', sample = 'texte') {
+    const { selectionStart: start, selectionEnd: end, value } = area;
+    const line = !after; // titre ou liste : la marque se place au début de la ligne
+    const from = line ? value.lastIndexOf('\n', start - 1) + 1 : start;
+    const selected = value.slice(from, end) || (line ? '' : t(sample));
+    const text = value.slice(0, from) + before + selected + after + value.slice(end);
+    this.patch({ text });
+    setTimeout(() => {
+      area.focus();
+      area.setSelectionRange(from + before.length, from + before.length + selected.length);
+    });
   }
 
   contextFieldsOf(w: DashboardWidget): DataField[] {
@@ -356,8 +394,9 @@ export class DashboardEditor {
   } | null = null;
   private ignoreClick = false;
 
-  startCatalogDrag(event: MouseEvent, wt: WidgetType) {
-    if (event.button !== 0 || !this.config) return;
+  startCatalogDrag(event: PointerEvent, wt: WidgetType) {
+    // Au doigt, ce geste fait défiler le catalogue : on ajoute alors le widget en le touchant
+    if (event.button !== 0 || event.pointerType === 'touch' || !this.config) return;
     const { clientX: x, clientY: y } = event;
     this.catalogDrag = {
       widget: this.newWidget(wt), startX: x, startY: y, x, y,
@@ -365,7 +404,7 @@ export class DashboardEditor {
     };
   }
 
-  private moveCatalogDrag(event: MouseEvent) {
+  private moveCatalogDrag(event: PointerEvent) {
     const drag = this.catalogDrag!;
     drag.x = event.clientX;
     drag.y = event.clientY;
@@ -387,7 +426,8 @@ export class DashboardEditor {
     const next = clampBox(
       {
         ...drag.widget,
-        col: Math.floor((drag.x - rect.left) / (rect.width / columns)) + 1,
+        // La première colonne est à droite en arabe
+        col: Math.floor((direction > 0 ? drag.x - rect.left : rect.right - drag.x) / (rect.width / columns)) + 1,
         row: Math.max(1, Math.floor((drag.y - rect.top) / (this.ROW_HEIGHT + this.gap)) + 1),
       },
       columns,
@@ -419,19 +459,19 @@ export class DashboardEditor {
 
   // ---------- Déplacement et redimensionnement ----------
 
-  startDrag(event: MouseEvent, w: DashboardWidget) {
+  startDrag(event: PointerEvent, w: DashboardWidget) {
     this.startGesture(event, w, 'move');
   }
 
   startResize(
-    event: MouseEvent,
+    event: PointerEvent,
     w: DashboardWidget,
     mode: 'resize' | 'resize-x' | 'resize-y' = 'resize'
   ) {
     this.startGesture(event, w, mode);
   }
 
-  private startGesture(event: MouseEvent, w: DashboardWidget, mode: DragMode) {
+  private startGesture(event: PointerEvent, w: DashboardWidget, mode: DragMode) {
     event.preventDefault();
     event.stopPropagation();
     this.selectedId = w.id;
@@ -442,15 +482,15 @@ export class DashboardEditor {
     this.dragStartY = event.clientY;
   }
 
-  @HostListener('window:mousemove', ['$event'])
-  onMouseMove(event: MouseEvent) {
+  @HostListener('window:pointermove', ['$event'])
+  onMouseMove(event: PointerEvent) {
     if (this.catalogDrag) return this.moveCatalogDrag(event);
     const start = this.dragWidget;
     if (!this.dragMode || !start || !this.config || !this.canvasGridRef) return;
 
     const columns = this.config.columns;
     const rect = this.canvasGridRef.nativeElement.getBoundingClientRect();
-    const deltaCol = Math.round((event.clientX - this.dragStartX) / (rect.width / columns));
+    const deltaCol = Math.round((direction * (event.clientX - this.dragStartX)) / (rect.width / columns));
     const deltaRow = Math.round((event.clientY - this.dragStartY) / (this.ROW_HEIGHT + this.gap));
 
     const next = { ...start };
@@ -476,7 +516,8 @@ export class DashboardEditor {
     this.patchConfig({ widgets: resolveCollisions(widgets, columns, next.id) });
   }
 
-  @HostListener('window:mouseup')
+  @HostListener('window:pointerup')
+  @HostListener('window:pointercancel')
   onMouseUp() {
     if (this.catalogDrag) this.endCatalogDrag();
     this.dragMode = null;

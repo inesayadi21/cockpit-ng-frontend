@@ -75,6 +75,12 @@ demo-data.ts  →  query-engine.ts  →  widget-content  →  visionneuse / édi
   Le contexte et le fil d'Ariane voyagent dans l'historique du navigateur, jamais dans l'adresse.
 - `services/dashboard-transfer.ts` : export et import d'un tableau de bord **avec ses requêtes** ; le fichier est
   vérifié en entier avant l'import.
+- `services/rich-text.ts` : mise en forme du widget « Texte » (`**gras**`, `# titre`, `- liste`…). Le texte est découpé
+  en morceaux, jamais inséré comme du HTML : aucun script ne peut s'y cacher.
+- `services/i18n.ts`, `i18n-en.ts` et `i18n-ar.ts` : français, anglais et arabe. **Le texte français est la clé** : `{{ 'Enregistrer' | t }}`
+  dans une page, `t('Enregistrer')` dans le code. `npm run i18n` liste les textes sans traduction.
+- Filtre « paramétrable » : une condition de requête ou un filtre de widget que le lecteur peut changer. Ses choix
+  restent dans son navigateur ; la requête enregistrée n'est pas modifiée.
 - Sans zone.js, un changement déclenché hors d'un clic (minuterie, bouton « précédent ») doit appeler `markForCheck()`.
 - `services/xlsx.ts` : fabrique les fichiers Excel, sans bibliothèque (un .xlsx est un ZIP de fichiers XML).
 - Sauvegarde automatique : l'éditeur range le travail en cours dans un **brouillon à part**
@@ -89,3 +95,7 @@ demo-data.ts  →  query-engine.ts  →  widget-content  →  visionneuse / édi
   (sinon perte du focus, voire erreur NG0103 avec des `<option>`).
 - Tout est enregistré dans le `localStorage` du navigateur (clés `cockpitng.*`). Si la forme des données change,
   augmenter le numéro de version de la clé.
+- CSS : écrire `margin-inline-start`, `inset-inline-end`, `text-align: start`… et non `left` / `right`, pour que la page
+  se retourne toute seule en arabe. Les gestes à la souris multiplient par `direction` (1 ou -1).
+- Une `<option>` traduite doit toujours avoir un `[value]` : sinon c'est le texte traduit qui serait enregistré.
+- Une nouvelle option de widget s'ajoute aussi dans `OPTION_CHECKS` (`dashboard-transfer.ts`), qui vérifie les imports.

@@ -1,10 +1,11 @@
+import { TranslatePipe } from '../../services/i18n';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 @Component({
   selector: 'app-new-dashboard-modal',
-  imports: [CommonModule, FormsModule],
+  imports: [TranslatePipe, CommonModule, FormsModule],
   templateUrl: './new-dashboard-modal.html',
   styleUrl: './new-dashboard-modal.css',
 })

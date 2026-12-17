@@ -1,6 +1,6 @@
-import { bootstrapApplication } from '@angular/platform-browser';
-import { appConfig } from './app/app.config';
-import { App } from './app/app';
+import { loadLanguage } from './app/services/i18n';
 
-bootstrapApplication(App, appConfig)
+// Les textes doivent être prêts avant que les composants ne soient chargés.
+loadLanguage()
+  .then(() => import('./bootstrap'))
   .catch((err) => console.error(err));

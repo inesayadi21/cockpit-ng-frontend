@@ -1,5 +1,7 @@
 import { FilterDef } from './dashboard-data';
-import { toRuntimeFilters, widgetFilters } from './dashboard-filters';
+import { readerFilters, toRuntimeFilters, widgetFilters, withReaderValues } from './dashboard-filters';
+import { DEMO_QUERIES } from './demo-data';
+import { detailRows } from './query-engine';
 
 const filter = (patch: Partial<FilterDef>): FilterDef => ({
   id: 'f', label: 'F', type: 'select', options: [], value: '', fieldId: 'champ', ...patch,
@@ -37,5 +39,24 @@ describe('Filtres du tableau de bord', () => {
     const widget = { id: 'w', kind: 'bar' as const, title: '', col: 1, row: 1, width: 1, height: 1 };
     expect(widgetFilters(widget, [global])).toEqual([]);
     expect(widgetFilters({ ...widget, id: 'autre' }, [global])).toEqual([global]);
+  });
+
+  it('laisse le lecteur changer les filtres paramétrables, de requête et de widget', () => {
+    const query = structuredClone(DEMO_QUERIES.find((q) => q.id === 'q-ca-mensuel')!);
+    query.conditions[0].parametric = true;
+    const widget = {
+      id: 'w', kind: 'bar' as const, title: 'CA', col: 1, row: 1, width: 1, height: 1, queryId: query.id,
+      filters: [{ fieldId: 'f-client', operator: 'eq' as const, value: 'STE Medina', parametric: true }],
+    };
+    const [status, client] = readerFilters([widget, { ...widget, id: 'w2', title: 'Autre', filters: [] }], () => query);
+    expect(status).toMatchObject({ label: 'Statut', scope: 'CA, Autre', defaultValue: 'Validée' });
+    expect(status.options).toContain('En attente');
+    expect(withReaderValues(widget, { [client.key]: 'Autre client' }).filters![0].value).toBe('Autre client');
+    expect(withReaderValues(widget, {}).filters![0].value).toBe('STE Medina');
+
+    const count = (value?: string) =>
+      detailRows(query, value === undefined ? [] : [{ fieldId: '', operator: 'eq', value, conditionKey: status.key }]).length;
+    expect(count('En attente')).not.toBe(count());
+    expect(count('')).toBeGreaterThan(count());
   });
 });

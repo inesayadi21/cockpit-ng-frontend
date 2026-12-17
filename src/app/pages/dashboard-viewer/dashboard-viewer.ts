@@ -1,3 +1,4 @@
+import { t, TranslatePipe } from '../../services/i18n';
 import { ChangeDetectorRef, Component, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -6,14 +7,16 @@ import { LucideAngularModule, Share2 } from 'lucide-angular';
 import {
   ACCESS_LABELS, DashboardDataService, DashboardWidget, Density, FilterDef, FilterValue, REFRESH_OPTIONS,
 } from '../../services/dashboard-data';
-import { filterText, isActive, toRuntimeFilters, widgetFilters } from '../../services/dashboard-filters';
+import {
+  filterText, isActive, ReaderFilter, readerFilters, toRuntimeFilters, widgetFilters, withReaderValues,
+} from '../../services/dashboard-filters';
 import {
   contextField, contextFilters, DashboardContext, makeContext, NavigationState, readNavigationState, TrailStep,
 } from '../../services/dashboard-context';
 import { Column, displayTable, formatValue, queryFields, Row, sourceSummary, Table } from '../../services/query-engine';
 import { buildXlsx } from '../../services/xlsx';
 import { QueryStore } from '../../services/query-store';
-import { RuntimeFilter } from '../../models/query';
+import { FilterOperator, RuntimeFilter } from '../../models/query';
 import { ShareModal } from '../../components/share-modal/share-modal';
 import { WidgetContent } from '../../components/widget-content/widget-content';
 import { DataGrid } from '../../components/data-grid/data-grid';
@@ -21,7 +24,7 @@ import { DataGrid } from '../../components/data-grid/data-grid';
 @Component({
   selector: 'app-dashboard-viewer',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, ShareModal, WidgetContent, DataGrid],
+  imports: [TranslatePipe, CommonModule, FormsModule, LucideAngularModule, ShareModal, WidgetContent, DataGrid],
   templateUrl: './dashboard-viewer.html',
   styleUrl: './dashboard-viewer.css',
 })
@@ -43,6 +46,10 @@ export class DashboardViewer implements OnInit, OnDestroy {
   status: string = '';
   widgets: DashboardWidget[] = [];
   filters: FilterDef[] = [];
+  /** Filtres que les requêtes et les widgets laissent au lecteur, et ses choix */
+  readerFilters: ReaderFilter[] = [];
+  private readerValues: Record<string, string> = {};
+  private savedWidgets: DashboardWidget[] = [];
   readonly ShareIcon = Share2;
   readonly formatValue = formatValue;
   // Rafraîchissement automatique
@@ -101,7 +108,10 @@ export class DashboardViewer implements OnInit, OnDestroy {
     this.color = this.dataService.summaries.find((s) => s.id === id)?.color ?? this.color;
     this.columns = config.columns;
     this.density = config.density;
+    this.savedWidgets = config.widgets;
     this.widgets = config.widgets;
+    this.readerFilters = readerFilters(config.widgets, (q) => this.queries.find(q));
+    this.readerValues = this.restoreReaderValues();
     this.onIntervalChange(config.refreshSeconds);
     this.filters = this.restoreFilters(config.filters);
     this.updateRuntimeFilters();
@@ -222,6 +232,15 @@ export class DashboardViewer implements OnInit, OnDestroy {
     return item.id;
   }
 
+  trackByKey(_: number, f: { key: string }) {
+    return f.key;
+  }
+
+  /** Ajouté au libellé quand « égal à » ne va pas de soi. */
+  readonly operatorLabels: Partial<Record<FilterOperator, string>> = {
+    neq: '≠', gt: '>', lt: '<', contains: 'contient', in: 'parmi',
+  };
+
   trackByIndex(index: number) {
     return index;
   }
@@ -266,14 +285,38 @@ export class DashboardViewer implements OnInit, OnDestroy {
 
   resetFilters() {
     const config = this.dashboardId && this.dataService.getDashboard(this.dashboardId);
-    if (config) this.applyFilters(config.filters.map((f) => ({ ...f })));
+    if (!config) return;
+    this.readerValues = {};
+    this.applyFilters(config.filters.map((f) => ({ ...f })));
+  }
+
+  readerValue(f: ReaderFilter): string {
+    return this.readerValues[f.key] ?? f.defaultValue;
+  }
+
+  setReaderValue(f: ReaderFilter, value: string) {
+    this.readerValues = { ...this.readerValues, [f.key]: value };
+    this.applyFilters(this.filters);
+  }
+
+  private restoreReaderValues(): Record<string, string> {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.filterKey) ?? '{}')?.['__lecteur'] ?? {};
+      return Object.fromEntries(
+        this.readerFilters
+          .filter((f) => typeof saved[f.key] === 'string')
+          .map((f) => [f.key, saved[f.key]]),
+      );
+    } catch {
+      return {};
+    }
   }
 
   private applyFilters(filters: FilterDef[]) {
     this.filters = filters;
     this.updateRuntimeFilters();
     try {
-      const values = Object.fromEntries(filters.map((f) => [f.id, f.value]));
+      const values = { ...Object.fromEntries(filters.map((f) => [f.id, f.value])), __lecteur: this.readerValues };
       localStorage.setItem(this.filterKey, JSON.stringify(values));
     } catch {
       /* stockage indisponible : les filtres ne seront simplement pas mémorisés */
@@ -289,7 +332,12 @@ export class DashboardViewer implements OnInit, OnDestroy {
   private updateRuntimeFilters() {
     const context = contextFilters(this.context);
     const ids = context.map((f) => f.fieldId);
+    this.widgets = this.savedWidgets.map((w) => withReaderValues(w, this.readerValues));
+    const conditions = Object.entries(this.readerValues).map(
+      ([conditionKey, value]): RuntimeFilter => ({ fieldId: '', operator: 'eq', value, conditionKey }),
+    );
     this.runtimeFilters = [
+      ...conditions,
       ...toRuntimeFilters(this.filters).filter((f) => !ids.includes(f.fieldId)),
       ...context,
     ];
@@ -339,7 +387,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
     if (this.dashboardId) {
       this.dataService.updateAccess(this.dashboardId, label);
     }
-    this.showToast('Partage enregistré : ' + label);
+    this.showToast(t('Partage enregistré :') + ' ' + t(label));
   }
 
   private showToast(message: string) {
@@ -385,6 +433,9 @@ export class DashboardViewer implements OnInit, OnDestroy {
         .filter((f) => !f.excludedWidgets?.includes(w.id) && !own.some((o) => o.fieldId === f.fieldId))
         .filter((f) => !contextIds.includes(f.fieldId!))
         .map((f) => `${f.label} : ${filterText(f)}`),
+      ...this.readerFilters
+        .filter((f) => query && f.key.startsWith(query.id + '/') && this.readerValue(f).trim())
+        .map((f) => `${f.label} : ${this.readerValue(f)}`),
       ...own.map((f) => `${known.find((k) => k.id === f.fieldId)?.label ?? f.fieldId} : ${f.value}`),
     ];
     this.dataWidget = w;
@@ -404,7 +455,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
   exportCsv(w: DashboardWidget) {
     const { cols, rows } = this.getRawData(w);
     if (!rows.length) {
-      this.showToast('Aucune donnée à exporter avec les filtres actifs');
+      this.showToast(t('Aucune donnée à exporter avec les filtres actifs'));
       return;
     }
     const esc = (v: string) => {
@@ -429,7 +480,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
   exportExcel(w: DashboardWidget) {
     const table = this.getRawData(w);
     if (!table.rows.length) {
-      this.showToast('Aucune donnée à exporter avec les filtres actifs');
+      this.showToast(t('Aucune donnée à exporter avec les filtres actifs'));
       return;
     }
     const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -445,7 +496,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
     a.download = `${this.slug(w.title)}_${this.slug(this.dashboardName)}_${date}.${extension}`;
     a.click();
     URL.revokeObjectURL(url);
-    this.showToast('Export terminé : ' + a.download);
+    this.showToast(t('Export terminé :') + ' ' + a.download);
   }
 
   private slug(text: string): string {

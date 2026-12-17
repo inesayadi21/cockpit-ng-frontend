@@ -1,5 +1,7 @@
+import { PluralPipe, t, TranslatePipe } from '../../services/i18n';
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LucideAngularModule, Search, Plus, Share2, Lock, Pencil, Copy, Trash2, Sparkles } from 'lucide-angular';
 import { QueryStore } from '../../services/query-store';
 import { DashboardDataService } from '../../services/dashboard-data';
@@ -9,7 +11,7 @@ import { QueryWizard } from '../../components/query-wizard/query-wizard';
 
 @Component({
   selector: 'app-queries',
-  imports: [RouterLink, LucideAngularModule, QueryWizard],
+  imports: [TranslatePipe, PluralPipe, RouterLink, LucideAngularModule, QueryWizard],
   templateUrl: './queries.html',
   styleUrl: './queries.css',
 })
@@ -31,6 +33,14 @@ export class Queries {
   opened = signal('');
   /** Requête en cours de modification ; undefined = création */
   editing = signal<{ query: DataQuery; widgets: number } | undefined>(undefined);
+
+  constructor() {
+    // Arrivée depuis la recherche générale : on n'affiche que la requête choisie
+    inject(ActivatedRoute).queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const query = this.store.find(params.get('requete') ?? undefined);
+      if (query) this.search.set(query.name);
+    });
+  }
 
   /** Requêtes mises en forme pour le tableau. */
   private rows = computed(() =>
@@ -75,8 +85,8 @@ export class Queries {
 
   remove(q: { id: string; name: string; widgets: number }): void {
     const warning = q.widgets > 0
-      ? `Cette requête est utilisée par ${q.widgets} widget(s). Supprimer quand même ?`
-      : `Supprimer la requête « ${q.name} » ?`;
+      ? t('Cette requête est utilisée par {0} widget(s). Supprimer quand même ?', q.widgets)
+      : t('Supprimer la requête « {0} » ?', q.name);
     if (confirm(warning)) this.store.remove(q.id);
   }
 }

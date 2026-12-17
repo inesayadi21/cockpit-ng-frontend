@@ -1,40 +1,40 @@
 <div class="page">
-  <h1>Paramètres du module</h1>
-  <p class="subtitle">Configuration globale de CockpitNG pour l'organisation.</p>
+  <h1>{{ 'Paramètres du module' | t }}</h1>
+  <p class="subtitle">{{ 'Configuration globale de CockpitNG pour l\'organisation.' | t }}</p>
 
   <div class="grid">
     <section class="card">
-      <h3><lucide-icon [img]="ClockIcon" [size]="16"></lucide-icon> Intervalles de rafraîchissement autorisés</h3>
+      <h3><lucide-icon [img]="ClockIcon" [size]="16"></lucide-icon> {{ 'Intervalles de rafraîchissement autorisés' | t }}</h3>
       <div class="tags">
-        @for (i of intervals; track i) { <span class="tag blue">{{ i }}</span> }
+        @for (i of intervals; track i) { <span class="tag blue">{{ i | t }}</span> }
       </div>
     </section>
 
     <section class="card">
-      <h3><lucide-icon [img]="FileIcon" [size]="16"></lucide-icon> Formats d'export</h3>
+      <h3><lucide-icon [img]="FileIcon" [size]="16"></lucide-icon> {{ 'Formats d\'export' | t }}</h3>
       <div class="tags"><span class="tag green">Excel (.xlsx)</span><span class="tag grey">CSV</span></div>
-      <p class="note">Les exports respectent les droits d'accès à la consultation et préservent les formats (dates, montants, pourcentages).</p>
+      <p class="note">{{ 'Les exports respectent les droits d\'accès à la consultation et préservent les formats (dates, montants, pourcentages).' | t }}</p>
     </section>
 
     <section class="card">
-      <h3><lucide-icon [img]="ShieldIcon" [size]="16"></lucide-icon> Sécurité &amp; droits</h3>
-      <ul>@for (s of security; track s) { <li>{{ s }}</li> }</ul>
+      <h3><lucide-icon [img]="ShieldIcon" [size]="16"></lucide-icon> {{ 'Sécurité & droits' | t }}</h3>
+      <ul>@for (s of security; track s) { <li>{{ s | t }}</li> }</ul>
     </section>
 
     <section class="card">
-      <h3><lucide-icon [img]="HistoryIcon" [size]="16"></lucide-icon> Limites (scalabilité)</h3>
-      <ul>@for (l of limits; track l) { <li>{{ l }}</li> }</ul>
+      <h3><lucide-icon [img]="HistoryIcon" [size]="16"></lucide-icon> {{ 'Limites (scalabilité)' | t }}</h3>
+      <ul>@for (l of limits; track l) { <li>{{ l | t }}</li> }</ul>
     </section>
   </div>
 
   <section class="card audit">
-    <h3><lucide-icon [img]="HistoryIcon" [size]="16" class="grey-icon"></lucide-icon> Journal d'audit</h3>
+    <h3><lucide-icon [img]="HistoryIcon" [size]="16" class="grey-icon"></lucide-icon> {{ 'Journal d\'audit' | t }}</h3>
     <table>
-      <thead><tr><th>Événement</th><th>Détail</th><th>Auteur</th><th>Date</th></tr></thead>
+      <thead><tr><th>{{ 'Événement' | t }}</th><th>{{ 'Détail' | t }}</th><th>{{ 'Auteur' | t }}</th><th>{{ 'Date' | t }}</th></tr></thead>
       <tbody>
         @for (a of audit; track a.date) {
           <tr>
-            <td class="strong">{{ a.event }}</td>
+            <td class="strong">{{ a.event | t }}</td>
             <td>{{ a.detail }}</td>
             <td>{{ a.author }}</td>
             <td class="date">{{ a.date }}</td>

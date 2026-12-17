@@ -46,6 +46,8 @@ export interface QueryCondition {
   operator: FilterOperator;
   value: string;
   logical: 'AND' | 'OR';
+  /** Paramétrable : proposé au lecteur dans la barre de filtres ; `value` est la valeur par défaut */
+  parametric?: boolean;
 }
 
 export interface DataQuery {
@@ -74,6 +76,10 @@ export interface RuntimeFilter {
   value: string;
   /** Widgets que ce filtre global ne doit pas toucher */
   excludedWidgets?: string[];
+  /** Filtre propre à un widget, modifiable par le lecteur */
+  parametric?: boolean;
+  /** Remplace la valeur d'un critère paramétrable (voir conditionKey) ; vide = critère ignoré */
+  conditionKey?: string;
 }
 
 export const AGG_COLUMN = 'agg';

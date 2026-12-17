@@ -1,61 +1,61 @@
 <div class="overlay" (click)="closed.emit()">
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Paramètres du tableau de bord" (click)="$event.stopPropagation()">
+  <div class="modal" role="dialog" aria-modal="true" [attr.aria-label]="'Paramètres du tableau de bord' | t" (click)="$event.stopPropagation()">
     <header>
-      <h2>Paramètres du tableau de bord</h2>
-      <button type="button" class="icon-btn" aria-label="Fermer" (click)="closed.emit()">
+      <h2>{{ 'Paramètres du tableau de bord' | t }}</h2>
+      <button type="button" class="icon-btn" [attr.aria-label]="'Fermer' | t" (click)="closed.emit()">
         <lucide-icon [img]="icons.X" [size]="16" />
       </button>
     </header>
 
     <nav>
       @for (t of tabs; track t.id) {
-        <button type="button" [class.active]="tab() === t.id" (click)="tab.set(t.id)">{{ t.label }}</button>
+        <button type="button" [class.active]="tab() === t.id" (click)="tab.set(t.id)">{{ t.label | t }}</button>
       }
     </nav>
 
     <section>
       @switch (tab()) {
         @case ('general') {
-          <label>Nom <input type="text" [ngModel]="draft().name" (ngModelChange)="set({ name: $event })" /></label>
+          <label>{{ 'Nom' | t }} <input type="text" [ngModel]="draft().name" (ngModelChange)="set({ name: $event })" /></label>
           <div class="two">
             <label>
-              Colonnes de la grille
+              {{ 'Colonnes de la grille' | t }}
               <select [ngModel]="draft().columns" (ngModelChange)="set({ columns: $event })">
                 @for (c of columnOptions; track c) { <option [ngValue]="c">{{ c }}</option> }
               </select>
             </label>
             <label>
-              Densité
+              {{ 'Densité' | t }}
               <select [ngModel]="draft().density" (ngModelChange)="set({ density: $event })">
-                <option value="compact">Compact</option>
-                <option value="normal">Normal</option>
-                <option value="airy">Aéré</option>
+                <option value="compact">{{ 'Compact' | t }}</option>
+                <option value="normal">{{ 'Normal' | t }}</option>
+                <option value="airy">{{ 'Aéré' | t }}</option>
               </select>
             </label>
           </div>
-          <p class="hint">Si le nombre de colonnes change, les widgets sont réorganisés automatiquement.</p>
+          <p class="hint">{{ 'Si le nombre de colonnes change, les widgets sont réorganisés automatiquement.' | t }}</p>
         }
 
         @case ('filters') {
           @for (f of draft().filters; track f.id) {
             <div class="filter">
               <div class="line">
-                <input type="text" aria-label="Libellé du filtre" [ngModel]="f.label" (ngModelChange)="updateFilter(f.id, { label: $event })" />
-                <select aria-label="Type de saisie" [ngModel]="f.type" (ngModelChange)="updateFilter(f.id, { type: $event })">
-                  <option value="select">Liste</option>
-                  <option value="multiselect">Multi-choix</option>
-                  <option value="date">Date</option>
-                  <option value="daterange">Plage de dates</option>
-                  <option value="text">Texte</option>
+                <input type="text" [attr.aria-label]="'Libellé du filtre' | t" [ngModel]="f.label" (ngModelChange)="updateFilter(f.id, { label: $event })" />
+                <select [attr.aria-label]="'Type de saisie' | t" [ngModel]="f.type" (ngModelChange)="updateFilter(f.id, { type: $event })">
+                  <option value="select">{{ 'Liste' | t }}</option>
+                  <option value="multiselect">{{ 'Multi-choix' | t }}</option>
+                  <option value="date">{{ 'Date' | t }}</option>
+                  <option value="daterange">{{ 'Plage de dates' | t }}</option>
+                  <option value="text">{{ 'Texte' | t }}</option>
                 </select>
-                <button type="button" class="icon-btn danger" aria-label="Supprimer le filtre" (click)="removeFilter(f.id)">
+                <button type="button" class="icon-btn danger" [attr.aria-label]="'Supprimer le filtre' | t" (click)="removeFilter(f.id)">
                   <lucide-icon [img]="icons.Trash2" [size]="16" />
                 </button>
               </div>
               <label>
-                Champ de données ciblé
+                {{ 'Champ de données ciblé' | t }}
                 <select [ngModel]="f.fieldId ?? ''" (ngModelChange)="updateFilter(f.id, { fieldId: $event || undefined })">
-                  <option value="">— Non lié (sans effet) —</option>
+                  <option value="">{{ '— Non lié (sans effet) —' | t }}</option>
                   @for (s of sources; track s.id) {
                     <optgroup [label]="s.label">
                       @for (field of s.fields; track field.id) { <option [value]="field.id">{{ field.label }}</option> }
@@ -65,15 +65,15 @@
               </label>
               @if (f.type === 'select') {
                 <label>
-                  Valeur par défaut
+                  {{ 'Valeur par défaut' | t }}
                   <select [ngModel]="f.value" (ngModelChange)="updateFilter(f.id, { value: $event })">
-                    @for (o of f.options; track o) { <option [value]="o">{{ o }}</option> }
+                    @for (o of f.options; track o) { <option [value]="o">{{ o | t }}</option> }
                   </select>
                 </label>
               }
               @if (targets()[f.id].length) {
                 <fieldset>
-                  <legend>Widgets concernés</legend>
+                  <legend>{{ 'Widgets concernés' | t }}</legend>
                   @for (w of targets()[f.id]; track w.id) {
                     <label class="check">
                       <input type="checkbox" [checked]="!f.excludedWidgets?.includes(w.id)" (change)="toggleTarget(f, w.id)" />
@@ -82,40 +82,40 @@
                   }
                 </fieldset>
               } @else if (f.fieldId) {
-                <p class="hint">Aucun widget n'utilise ce champ pour l'instant.</p>
+                <p class="hint">{{ 'Aucun widget n\'utilise ce champ pour l\'instant.' | t }}</p>
               }
               <label class="check reader">
                 <input type="checkbox" [ngModel]="!f.hidden" (ngModelChange)="updateFilter(f.id, { hidden: !$event })" />
-                Visible par les lecteurs
+                {{ 'Visible par les lecteurs' | t }}
               </label>
               @if (f.hidden) {
-                <p class="hint">Le filtre s'applique toujours avec sa valeur par défaut, sans apparaître dans la barre.</p>
+                <p class="hint">{{ 'Le filtre s\'applique toujours avec sa valeur par défaut, sans apparaître dans la barre.' | t }}</p>
               }
             </div>
           } @empty {
-            <p class="hint">Aucun filtre global. Ajoutez-en un pour agir sur tous les widgets à la fois.</p>
+            <p class="hint">{{ 'Aucun filtre global. Ajoutez-en un pour agir sur tous les widgets à la fois.' | t }}</p>
           }
           <button type="button" class="btn add" (click)="addFilter()">
-            <lucide-icon [img]="icons.Plus" [size]="14" /> Ajouter un filtre global
+            <lucide-icon [img]="icons.Plus" [size]="14" /> {{ 'Ajouter un filtre global' | t }}
           </button>
-          <p class="hint">Un filtre agit sur les widgets dont la requête contient le champ ciblé.</p>
+          <p class="hint">{{ 'Un filtre agit sur les widgets dont la requête contient le champ ciblé.' | t }}</p>
         }
 
         @case ('refresh') {
           <label>
-            Intervalle de rafraîchissement
+            {{ 'Intervalle de rafraîchissement' | t }}
             <select [ngModel]="draft().refreshSeconds" (ngModelChange)="set({ refreshSeconds: $event })">
-              @for (o of refreshOptions; track o.seconds) { <option [ngValue]="o.seconds">{{ o.label }}</option> }
+              @for (o of refreshOptions; track o.seconds) { <option [ngValue]="o.seconds">{{ o.label | t }}</option> }
             </select>
           </label>
-          <p class="hint">Le rafraîchissement se met en pause quand l'onglet du navigateur est inactif.</p>
+          <p class="hint">{{ 'Le rafraîchissement se met en pause quand l\'onglet du navigateur est inactif.' | t }}</p>
         }
       }
     </section>
 
     <footer>
-      <button type="button" class="btn" (click)="closed.emit()">Annuler</button>
-      <button type="button" class="btn primary" (click)="apply()">Appliquer</button>
+      <button type="button" class="btn" (click)="closed.emit()">{{ 'Annuler' | t }}</button>
+      <button type="button" class="btn primary" (click)="apply()">{{ 'Appliquer' | t }}</button>
     </footer>
   </div>
 </div>

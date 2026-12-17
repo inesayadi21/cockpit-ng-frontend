@@ -1,3 +1,5 @@
+import { t, TranslatePipe } from '../../services/i18n';
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RuntimeFilter } from '../../models/query';
 import { DashboardWidget } from '../../services/dashboard-data';
@@ -12,6 +14,8 @@ import {
   Row,
 } from '../../services/query-engine';
 import { QueryStore } from '../../services/query-store';
+import { parseRichText } from '../../services/rich-text';
+import { LucideAngularModule } from 'lucide-angular';
 import { DataGrid } from '../data-grid/data-grid';
 
 export const CHART_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#dc2626', '#0891b2'];
@@ -40,9 +44,10 @@ export function levelColor(value: number, goodAt?: number, warnAt?: number): str
  */
 @Component({
   selector: 'app-widget-content',
-  imports: [DataGrid],
+  imports: [TranslatePipe, NgTemplateOutlet, DataGrid, LucideAngularModule],
   templateUrl: './widget-content.html',
   styleUrl: './widget-content.css',
+  host: { '[class.with-multi]': 'multi()' },
 })
 export class WidgetContent {
   private store = inject(QueryStore);
@@ -53,6 +58,8 @@ export class WidgetContent {
 
   /** Un clic sur une ligne de tableau est utile (consultation) ou non (éditeur) */
   clickableRows = input(false);
+  /** Nom sous lequel mémoriser la disposition des colonnes d'un tableau */
+  gridKey = input('');
   rowClick = output<Row>();
 
   readonly colors = CHART_COLORS;
@@ -73,13 +80,23 @@ export class WidgetContent {
   query = computed(() => this.store.find(this.widget().queryId));
   private active = computed(() => widgetFilters(this.widget(), this.filters()));
 
+  blocks = computed(() => parseRichText(this.widget().text ?? ''));
+
+  /** La période et les séries ne concernent que les graphiques, pas un KPI ou un tableau. */
+  private chartOptions = computed(() => {
+    const { timeUnit, series } = this.options() ?? {};
+    return ['bar', 'line', 'stacked'].includes(this.kind()) ? { timeUnit, series } : {};
+  });
+  /** Plusieurs courbes ou barres côte à côte */
+  multi = computed(() => ['bar', 'line'].includes(this.kind()) && !!this.options()?.series);
+
   points = computed(() => {
     const q = this.query();
-    return q ? chartPoints(q, this.active()) : [];
+    return q ? chartPoints(q, this.active(), this.chartOptions()) : [];
   });
   matrix = computed(() => {
     const q = this.query();
-    return q ? chartMatrix(q, this.active()) : { labels: [], series: [], values: [] };
+    return q ? chartMatrix(q, this.active(), this.chartOptions()) : { labels: [], series: [], values: [] };
   });
   table = computed(() => {
     const q = this.query();
@@ -94,7 +111,8 @@ export class WidgetContent {
   total = computed(() => this.points().reduce((s, p) => s + p.value, 0));
   ratio = computed(() => {
     const target = this.widget().target;
-    return target ? (this.total() / target) * 100 : null;
+    const min = this.kind() === 'gauge' ? (this.options()?.min ?? 0) : 0;
+    return target && target !== min ? ((this.total() - min) / (target - min)) * 100 : null;
   });
 
   format(v: number): string {
@@ -108,7 +126,7 @@ export class WidgetContent {
     switch (this.widget().kpiFormat) {
       case 'percent': {
         const r = this.ratio();
-        return r === null ? 'Objectif à définir' : formatValue(Math.round(r * 10) / 10, 'percent');
+        return r === null ? t('Objectif à définir') : formatValue(Math.round(r * 10) / 10, 'percent');
       }
       case 'integer':
         return this.number(this.table().rows.length);
@@ -139,16 +157,48 @@ export class WidgetContent {
 
   // ---------- Barres et courbe ----------
 
-  max = computed(() => niceMax(Math.max(0, ...this.points().map((p) => p.value))));
+  /** Séries visibles, chacune avec une valeur par libellé (une seule série en mode simple). */
+  seriesList = computed(() => {
+    if (!this.multi()) {
+      return [{ name: '', color: this.color(), points: this.points() }];
+    }
+    const { labels, series, values } = this.matrix();
+    return series
+      .map((name, j) => ({
+        name,
+        color: CHART_COLORS[j % CHART_COLORS.length],
+        points: labels.map((label, i) => ({ label, value: values[i][j] })),
+      }))
+      .filter((s) => !this.hidden().includes(s.name));
+  });
+  labels = computed(() => (this.multi() ? this.matrix().labels : this.points().map((p) => p.label)));
+  max = computed(() =>
+    niceMax(Math.max(0, ...this.seriesList().flatMap((s) => s.points.map((p) => p.value)))),
+  );
   ticks = computed(() => [1, 0.5, 0].map((r) => this.number(this.max() * r)));
   horizontal = computed(() => {
+    if (this.multi()) return false;
     const wanted = this.options()?.orientation;
     return wanted ? wanted === 'horizontal' : this.points().length > 8;
   });
 
   /** Tracé dans un repère 100 × 100, étiré à la taille du widget. */
-  line = computed(() => {
-    const list = this.points();
+  lines = computed(() => this.seriesList().map((s) => ({ ...s, ...this.trace(s.points) })));
+
+  /** Trop de dates se chevauchent : on n'en affiche qu'une sur n, toujours avec la première. */
+  shownLabels = computed(() => {
+    const labels = this.labels();
+    const step = Math.ceil(labels.length / 12);
+    return labels.map((label, i) => ({
+      label: i % step ? '' : label,
+      x: labels.length === 1 ? 50 : (i / (labels.length - 1)) * 100,
+    }));
+  });
+
+  /** Place laissée à chaque libellé, pour qu'ils ne se chevauchent pas. */
+  labelWidth = computed(() => 100 / Math.max(1, this.shownLabels().filter((l) => l.label).length));
+
+  private trace(list: { label: string; value: number }[]) {
     const dots = list.map((p, i) => ({
       ...p,
       x: list.length === 1 ? 50 : (i / (list.length - 1)) * 100,
@@ -165,7 +215,7 @@ export class WidgetContent {
     });
     const area = dots.length > 1 ? `${path} L100,100 L0,100 Z` : '';
     return { dots, path, area };
-  });
+  }
 
   // ---------- Barres empilées et carte de chaleur ----------
 
@@ -186,6 +236,15 @@ export class WidgetContent {
   });
 
   heatMax = computed(() => Math.max(1, ...this.matrix().values.flat()));
+  heatColor(value: number): string {
+    const ratio = value / this.heatMax();
+    if (this.options()?.palette === 'coldhot') {
+      return ratio < 0.5
+        ? `color-mix(in srgb, #fef3c7 ${ratio * 200}%, #93c5fd)`
+        : `color-mix(in srgb, #dc2626 ${(ratio - 0.5) * 200}%, #fef3c7)`;
+    }
+    return `color-mix(in srgb, ${this.color()} ${6 + ratio * 84}%, white)`;
+  }
 
   // ---------- Secteurs ----------
 

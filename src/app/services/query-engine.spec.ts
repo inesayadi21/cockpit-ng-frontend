@@ -1,6 +1,8 @@
 import { DataQuery } from '../models/query';
 import { DEMO_QUERIES } from './demo-data';
-import { chartMatrix, chartPoints, displayTable, evaluateFormula, resultTable } from './query-engine';
+import {
+  chartMatrix, chartPoints, displayTable, evaluateFormula, periodLabel, resultTable, TimeUnit,
+} from './query-engine';
 
 const demo = (id: string) => DEMO_QUERIES.find((q) => q.id === id)!;
 
@@ -66,5 +68,25 @@ describe('Moteur de requêtes', () => {
     expect(evaluateFormula('1 / 0', {})).toBeNull();
     expect(evaluateFormula('alert("x")', {})).toBeNull();
     expect(evaluateFormula('2 +', {})).toBeNull();
+  });
+
+  it('regroupe par période, dans l’ordre du temps', () => {
+    expect(['day', 'week', 'month', 'quarter', 'year'].map((u) => periodLabel('2026-01-04', u as TimeUnit))).toEqual([
+      '04/01/2026', '29/12/2025', 'Jan 2026', 'T1 2026', '2026',
+    ]);
+    expect(periodLabel('', 'month')).toBeNull();
+
+    const query = { ...demo('q-ca-mensuel'), selectedFieldIds: ['f-date', 'f-client', 'f-montant'], groupByFieldIds: [] };
+    const months = chartPoints(query, [], { timeUnit: 'month' });
+    expect(months[0].label).toBe('Jan 2026');
+    const total = (unit: TimeUnit) => chartPoints(query, [], { timeUnit: unit }).reduce((s, p) => s + p.value, 0);
+    expect(total('year')).toBe(1203000);
+    expect(total('week')).toBe(1203000);
+  });
+
+  it('fait une série par champ numérique', () => {
+    const { series, values } = chartMatrix(demo('q-ca-encaissements'), [], { series: 'measures' });
+    expect(series).toEqual(['Montant TTC', 'Montant payé', 'Solde à encaisser']);
+    for (const [ttc, paid, rest] of values) expect(rest).toBe(ttc - paid);
   });
 });

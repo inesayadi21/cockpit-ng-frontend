@@ -1,23 +1,23 @@
 <div class="modal-overlay" *ngIf="open" (click)="close.emit()">
   <div class="modal-box" (click)="$event.stopPropagation()">
     <div class="modal-header">
-      <h2>Nouveau tableau de bord</h2>
+      <h2>{{ 'Nouveau tableau de bord' | t }}</h2>
       <button class="close-btn" (click)="close.emit()">✕</button>
     </div>
 
     <div class="modal-body">
       <label class="field">
-        <span class="field-label">NOM</span>
-        <input type="text" [(ngModel)]="name" placeholder="ex : Suivi de trésorerie Q3" />
+        <span class="field-label">{{ 'NOM' | t }}</span>
+        <input type="text" [(ngModel)]="name" [placeholder]="'ex : Suivi de trésorerie Q3' | t" />
       </label>
 
       <label class="field">
-        <span class="field-label">DESCRIPTION — optionnel</span>
-        <textarea [(ngModel)]="description" placeholder="À quoi sert ce tableau de bord ?"></textarea>
+        <span class="field-label">{{ 'DESCRIPTION — optionnel' | t }}</span>
+        <textarea [(ngModel)]="description" [placeholder]="'À quoi sert ce tableau de bord ?' | t"></textarea>
       </label>
 
       <div class="field">
-        <span class="field-label">COULEUR D'IDENTIFICATION</span>
+        <span class="field-label">{{ 'COULEUR D\'IDENTIFICATION' | t }}</span>
         <div class="color-picker">
           <button
             *ngFor="let c of colors"
@@ -30,7 +30,7 @@
       </div>
 
       <div class="field">
-        <span class="field-label">MODÈLE DE DÉPART</span>
+        <span class="field-label">{{ 'MODÈLE DE DÉPART' | t }}</span>
         <div class="template-grid">
           <div
             class="template-card"
@@ -39,8 +39,8 @@
             (click)="selectedTemplate = t.id">
             <span class="template-icon">{{ t.icon }}</span>
             <div>
-              <div class="template-title">{{ t.title }}</div>
-              <div class="template-desc">{{ t.desc }}</div>
+              <div class="template-title">{{ t.title | t }}</div>
+              <div class="template-desc">{{ t.desc | t }}</div>
             </div>
           </div>
         </div>
@@ -48,8 +48,8 @@
     </div>
 
     <div class="modal-footer">
-      <button class="btn-secondary" (click)="close.emit()">Annuler</button>
-      <button class="btn-primary" (click)="onCreate()">Créer et éditer</button>
+      <button class="btn-secondary" (click)="close.emit()">{{ 'Annuler' | t }}</button>
+      <button class="btn-primary" (click)="onCreate()">{{ 'Créer et éditer' | t }}</button>
     </div>
   </div>
 </div>
