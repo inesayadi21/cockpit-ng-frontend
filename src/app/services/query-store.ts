@@ -25,6 +25,16 @@ export class QueryStore {
     );
   }
 
+  /** Ajoute une requête importée ; renvoie l'identifiant à utiliser (le sien, sauf s'il est déjà pris). */
+  adopt(query: DataQuery): string {
+    const content = (q: DataQuery) => JSON.stringify({ ...q, updatedAt: '' });
+    const twin = this.find(query.id);
+    if (twin && content(twin) === content(query)) return query.id;
+    const id = twin ? this.newId() : query.id;
+    this.save([{ ...query, id }, ...this.queries()]);
+    return id;
+  }
+
   duplicate(id: string): void {
     const src = this.find(id);
     if (!src) return;

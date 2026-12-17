@@ -4,11 +4,23 @@
       <h1>Tableaux de bord</h1>
       <p>Créez, consultez et partagez vos tableaux de bord dynamiques.</p>
     </div>
-    <button class="btn-primary" (click)="showModal = true">
-      <lucide-icon [img]="icons.Plus" [size]="16"></lucide-icon>
-      Nouveau tableau de bord
-    </button>
+    <div class="header-actions">
+      <button class="btn-light" (click)="fileInput.click()">
+        <lucide-icon [img]="icons.Upload" [size]="16"></lucide-icon>
+        Importer
+      </button>
+      <input #fileInput type="file" accept=".json,application/json" hidden (change)="importDashboard(fileInput)" />
+      <button class="btn-primary" (click)="showModal = true">
+        <lucide-icon [img]="icons.Plus" [size]="16"></lucide-icon>
+        Nouveau tableau de bord
+      </button>
+    </div>
   </div>
+
+  <p class="import-error" role="alert" *ngIf="importError">
+    {{ importError }}
+    <button type="button" (click)="importError = ''">Fermer</button>
+  </p>
 
   <div class="tabs">
     <button
@@ -52,6 +64,17 @@
     </div>
   </div>
 
+  <div class="folders" *ngIf="folders.length">
+    <button type="button" [class.active]="!currentFolder" (click)="folder = ''">Tous les dossiers</button>
+    <button type="button" *ngFor="let f of folders; trackBy: trackByValue"
+            [class.active]="currentFolder === f" (click)="folder = f">
+      <lucide-icon [img]="icons.Folder" [size]="13"></lucide-icon> {{ f }}
+    </button>
+  </div>
+  <datalist id="folder-names">
+    <option *ngFor="let f of folders; trackBy: trackByValue" [value]="f"></option>
+  </datalist>
+
   <div class="empty-state" *ngIf="filteredDashboards.length === 0">
     <lucide-icon [img]="icons.Star" [size]="24"></lucide-icon>
     <strong>Aucun tableau de bord</strong>
@@ -89,6 +112,13 @@
               <lucide-icon [img]="d.archived ? icons.ArchiveRestore : icons.Archive" [size]="14"></lucide-icon>
               {{ d.archived ? 'Désarchiver' : 'Archiver' }}
             </button>
+            <button (click)="exportDashboard(d)"><lucide-icon [img]="icons.Download" [size]="14"></lucide-icon> Exporter la configuration</button>
+            <label class="folder-field">
+              <lucide-icon [img]="icons.Folder" [size]="14"></lucide-icon>
+              <input #folderName type="text" list="folder-names" maxlength="40" placeholder="Ranger dans un dossier…"
+                     aria-label="Dossier" [value]="d.folder ?? ''" (keydown.enter)="moveToFolder(d, folderName.value)" />
+              <button type="button" (click)="moveToFolder(d, folderName.value)">OK</button>
+            </label>
             <button class="danger" (click)="deleteDashboard(d)"><lucide-icon [img]="icons.Trash2" [size]="14"></lucide-icon> Supprimer</button>
           </div>
         </div>
@@ -98,6 +128,7 @@
       <div class="card-footer">
         <span><lucide-icon [img]="icons.Layers" [size]="12"></lucide-icon> {{ d.widgets }} widget{{ d.widgets > 1 ? 's' : '' }}</span>
         <span><lucide-icon [img]="icons.Users" [size]="12"></lucide-icon> {{ d.access }}</span>
+        <span *ngIf="d.folder"><lucide-icon [img]="icons.Folder" [size]="12"></lucide-icon> {{ d.folder }}</span>
         <span class="updated">{{ d.updated }}</span>
       </div>
     </div>

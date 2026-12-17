@@ -1,5 +1,6 @@
-import { Component, computed, input, signal } from '@angular/core';
-import { compareCells, formatValue, Table } from '../../services/query-engine';
+import { Component, computed, input, output, signal } from '@angular/core';
+import { CellRule } from '../../services/dashboard-data';
+import { compareCells, formatValue, matches, Row, Table } from '../../services/query-engine';
 
 /** Tableau avec recherche, tri par colonne et pagination. */
 @Component({
@@ -9,6 +10,11 @@ import { compareCells, formatValue, Table } from '../../services/query-engine';
 })
 export class DataGrid {
   table = input.required<Table>();
+  showTotals = input(false);
+  rules = input<CellRule[]>([]);
+  /** Vrai si un clic sur une ligne déclenche quelque chose */
+  clickable = input(false);
+  rowClick = output<Row>();
 
   readonly pageSizes = [10, 25, 50, 100];
   readonly format = formatValue;
@@ -37,6 +43,26 @@ export class DataGrid {
     const start = (this.page() - 1) * this.pageSize();
     return this.rows().slice(start, start + this.pageSize());
   });
+
+  /** Totaux de toutes les lignes trouvées, pas seulement de la page affichée. */
+  totals = computed(() =>
+    this.table().cols.map((c) =>
+      c.type === 'amount' || c.type === 'number'
+        ? formatValue(
+            this.rows().reduce((sum, r) => sum + (Number(r[c.id]) || 0), 0),
+            c.type,
+          )
+        : '',
+    ),
+  );
+
+  /** Couleur d'une cellule : la première règle respectée l'emporte. */
+  level(row: Row, columnId: string): string {
+    const rule = this.rules().find(
+      (r) => r.columnId === columnId && r.value.trim() && matches(row[columnId], r.operator, r.value),
+    );
+    return rule?.level ?? '';
+  }
 
   isNumber(type: string): boolean {
     return type !== 'text' && type !== 'date';

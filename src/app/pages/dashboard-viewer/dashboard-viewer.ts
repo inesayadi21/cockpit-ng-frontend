@@ -7,7 +7,10 @@ import {
   ACCESS_LABELS, DashboardDataService, DashboardWidget, Density, FilterDef, FilterValue, REFRESH_OPTIONS,
 } from '../../services/dashboard-data';
 import { filterText, isActive, toRuntimeFilters, widgetFilters } from '../../services/dashboard-filters';
-import { displayTable, formatValue, queryFields, sourceSummary, Table } from '../../services/query-engine';
+import {
+  contextField, contextFilters, DashboardContext, makeContext, NavigationState, readNavigationState, TrailStep,
+} from '../../services/dashboard-context';
+import { Column, displayTable, formatValue, queryFields, Row, sourceSummary, Table } from '../../services/query-engine';
 import { buildXlsx } from '../../services/xlsx';
 import { QueryStore } from '../../services/query-store';
 import { RuntimeFilter } from '../../models/query';
@@ -41,6 +44,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
   widgets: DashboardWidget[] = [];
   filters: FilterDef[] = [];
   readonly ShareIcon = Share2;
+  readonly formatValue = formatValue;
   // Rafraîchissement automatique
   readonly intervalOptions = REFRESH_OPTIONS;
   refreshInterval: number = 60;
@@ -57,6 +61,15 @@ export class DashboardViewer implements OnInit, OnDestroy {
   dataWidget: DashboardWidget | null = null;
   rawData: Table = { cols: [], rows: [] };
   dataFilters: string[] = [];
+
+  // Navigation entre tableaux de bord
+  trail: TrailStep[] = [];
+  context?: DashboardContext;
+  /** Titres des widgets que le contexte ne peut pas filtrer (leur requête n'a pas ce champ) */
+  outOfContext: string[] = [];
+
+  // Détail d'une ligne de tableau
+  detail: { title: string; cols: Column[]; row: Row } | null = null;
 
   // Partage
   showShareModal: boolean = false;
@@ -77,10 +90,11 @@ export class DashboardViewer implements OnInit, OnDestroy {
 
   private open(id: string) {
     const config = this.dataService.getDashboard(id);
+    this.cdr.markForCheck(); // bouton « précédent » : aucun clic dans la page ne prévient Angular
     this.dashboardId = id;
     this.notFound = !config;
-    this.closeData();
-    this.maxWidget = null;
+    this.closeWindows();
+    ({ trail: this.trail, context: this.context } = readNavigationState(history.state));
     if (!config) return;
     this.dashboardName = config.name;
     this.status = config.status === 'Brouillon' ? config.status : '';
@@ -90,7 +104,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
     this.widgets = config.widgets;
     this.onIntervalChange(config.refreshSeconds);
     this.filters = this.restoreFilters(config.filters);
-    this.runtimeFilters = toRuntimeFilters(this.filters);
+    this.updateRuntimeFilters();
   }
 
   ngOnDestroy() {
@@ -174,7 +188,30 @@ export class DashboardViewer implements OnInit, OnDestroy {
   // ---------- Navigation ----------
 
   goBack() {
-    this.router.navigate(['/']);
+    if (this.trail.length) this.goToStep(this.trail.length - 1);
+    else this.router.navigate(['/']);
+  }
+
+  /** Revient à une étape du fil d'Ariane, avec le contexte qu'elle avait. */
+  goToStep(index: number) {
+    const step = this.trail[index];
+    this.openDashboard(step.id, { trail: this.trail.slice(0, index), context: step.context });
+  }
+
+  private openDashboard(id: string, state: NavigationState) {
+    // `state` reste dans l'historique du navigateur : rien n'apparaît dans l'adresse (noms de clients…)
+    this.router.navigate(['/dashboard', id], { state });
+  }
+
+  private follow(id: string, context?: DashboardContext) {
+    const here = { id: this.dashboardId!, name: this.dashboardName, context: this.context };
+    this.openDashboard(id, { trail: [...this.trail, here], context });
+  }
+
+  clearContext() {
+    this.context = undefined;
+    this.updateRuntimeFilters();
+    history.replaceState({ ...history.state, context: undefined }, '');
   }
 
   onEdit() {
@@ -185,8 +222,29 @@ export class DashboardViewer implements OnInit, OnDestroy {
     return item.id;
   }
 
+  trackByIndex(index: number) {
+    return index;
+  }
+
   onWidgetClick(w: DashboardWidget) {
-    if (w.navigateTo) this.router.navigate(['/dashboard', w.navigateTo]);
+    if (w.navigateTo) this.follow(w.navigateTo);
+  }
+
+  /** Clic sur une ligne : ouvre le tableau de bord lié avec ce contexte, sinon le détail. */
+  onRowClick(w: DashboardWidget, row: Row) {
+    const query = this.queries.find(w.queryId);
+    if (!query) return;
+    if (w.navigateTo) {
+      const field = contextField(query, w.contextFieldId);
+      this.follow(w.navigateTo, makeContext(field, field && row[field.id]));
+      return;
+    }
+    this.maxWidget = null;
+    this.detail = { title: w.title, cols: displayTable(query).cols, row };
+  }
+
+  closeDetail() {
+    this.detail = null;
   }
 
   // ---------- Filtres ----------
@@ -213,13 +271,34 @@ export class DashboardViewer implements OnInit, OnDestroy {
 
   private applyFilters(filters: FilterDef[]) {
     this.filters = filters;
-    this.runtimeFilters = toRuntimeFilters(filters);
+    this.updateRuntimeFilters();
     try {
       const values = Object.fromEntries(filters.map((f) => [f.id, f.value]));
       localStorage.setItem(this.filterKey, JSON.stringify(values));
     } catch {
       /* stockage indisponible : les filtres ne seront simplement pas mémorisés */
     }
+  }
+
+  /** Filtres réservés aux éditeurs : appliqués, mais pas proposés au lecteur. */
+  get visibleFilters(): FilterDef[] {
+    return this.filters.filter((f) => !f.hidden);
+  }
+
+  /** Le contexte (ligne cliquée) l'emporte sur un filtre global qui vise le même champ. */
+  private updateRuntimeFilters() {
+    const context = contextFilters(this.context);
+    const ids = context.map((f) => f.fieldId);
+    this.runtimeFilters = [
+      ...toRuntimeFilters(this.filters).filter((f) => !ids.includes(f.fieldId)),
+      ...context,
+    ];
+    this.outOfContext = !context.length ? [] : this.widgets
+      .filter((w) => {
+        const query = this.queries.find(w.queryId);
+        return query && !queryFields(query).some((f) => ids.includes(f.id));
+      })
+      .map((w) => w.title);
   }
 
   private get filterKey(): string {
@@ -237,6 +316,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
     return filters.map((f) => {
       const value = saved[f.id];
       const isList = f.type === 'multiselect';
+      if (f.hidden) return { ...f };
       if (value === undefined || Array.isArray(value) !== isList) return { ...f };
       const usesOptions = isList || f.type === 'select';
       const valid = !usesOptions || [value].flat().every((v) => f.options.includes(v));
@@ -296,10 +376,14 @@ export class DashboardViewer implements OnInit, OnDestroy {
     const known = query ? queryFields(query) : [];
     const own = (w.filters ?? []).filter((f) => f.value.trim());
     this.rawData = this.getRawData(w);
+    const contextIds = contextFilters(this.context).map((f) => f.fieldId);
+    const context = known.some((k) => contextIds.includes(k.id)) ? this.context : undefined;
     this.dataFilters = [
+      ...(context ? [`${context.label} : ${context.value}`] : []),
       ...this.filters
         .filter((f) => isActive(f) && known.some((k) => k.id === f.fieldId))
-        .filter((f) => !own.some((o) => o.fieldId === f.fieldId))
+        .filter((f) => !f.excludedWidgets?.includes(w.id) && !own.some((o) => o.fieldId === f.fieldId))
+        .filter((f) => !contextIds.includes(f.fieldId!))
         .map((f) => `${f.label} : ${filterText(f)}`),
       ...own.map((f) => `${known.find((k) => k.id === f.fieldId)?.label ?? f.fieldId} : ${f.value}`),
     ];
@@ -313,6 +397,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
   @HostListener('document:keydown.escape')
   closeWindows() {
     this.closeData();
+    this.closeDetail();
     this.maxWidget = null;
   }
 

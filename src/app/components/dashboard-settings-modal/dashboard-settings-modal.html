@@ -71,6 +71,26 @@
                   </select>
                 </label>
               }
+              @if (targets()[f.id].length) {
+                <fieldset>
+                  <legend>Widgets concernés</legend>
+                  @for (w of targets()[f.id]; track w.id) {
+                    <label class="check">
+                      <input type="checkbox" [checked]="!f.excludedWidgets?.includes(w.id)" (change)="toggleTarget(f, w.id)" />
+                      {{ w.title }}
+                    </label>
+                  }
+                </fieldset>
+              } @else if (f.fieldId) {
+                <p class="hint">Aucun widget n'utilise ce champ pour l'instant.</p>
+              }
+              <label class="check reader">
+                <input type="checkbox" [ngModel]="!f.hidden" (ngModelChange)="updateFilter(f.id, { hidden: !$event })" />
+                Visible par les lecteurs
+              </label>
+              @if (f.hidden) {
+                <p class="hint">Le filtre s'applique toujours avec sa valeur par défaut, sans apparaître dans la barre.</p>
+              }
             </div>
           } @empty {
             <p class="hint">Aucun filtre global. Ajoutez-en un pour agir sur tous les widgets à la fois.</p>

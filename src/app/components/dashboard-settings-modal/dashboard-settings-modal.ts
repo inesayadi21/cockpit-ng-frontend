@@ -1,9 +1,10 @@
-import { Component, input, linkedSignal, output, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule, Plus, Trash2, X } from 'lucide-angular';
 import { DashboardConfig, FilterDef, REFRESH_OPTIONS } from '../../services/dashboard-data';
 import { DATA_SOURCES } from '../../services/demo-data';
-import { displayTable } from '../../services/query-engine';
+import { displayTable, queryFields } from '../../services/query-engine';
+import { QueryStore } from '../../services/query-store';
 
 /** Réglages du tableau de bord : général, filtres globaux, rafraîchissement. */
 @Component({
@@ -13,6 +14,7 @@ import { displayTable } from '../../services/query-engine';
   styleUrl: './dashboard-settings-modal.css',
 })
 export class DashboardSettingsModal {
+  private store = inject(QueryStore);
   config = input.required<DashboardConfig>();
   closed = output<void>();
   saved = output<DashboardConfig>();
@@ -33,6 +35,26 @@ export class DashboardSettingsModal {
 
   set(patch: Partial<DashboardConfig>): void {
     this.draft.update((d) => ({ ...d, ...patch }));
+  }
+
+  /** Widgets sur lesquels chaque filtre peut agir : ceux dont la requête contient le champ. */
+  targets = computed(() => {
+    const widgets = this.draft().widgets.flatMap((w) => {
+      const query = this.store.find(w.queryId);
+      return query ? [{ id: w.id, title: w.title, fields: queryFields(query).map((f) => f.id) }] : [];
+    });
+    return Object.fromEntries(
+      this.draft().filters.map((f) => [f.id, widgets.filter((w) => f.fieldId && w.fields.includes(f.fieldId))]),
+    );
+  });
+
+  toggleTarget(f: FilterDef, widgetId: string): void {
+    const excluded = f.excludedWidgets ?? [];
+    this.updateFilter(f.id, {
+      excludedWidgets: excluded.includes(widgetId)
+        ? excluded.filter((id) => id !== widgetId)
+        : [...excluded, widgetId],
+    });
   }
 
   addFilter(): void {

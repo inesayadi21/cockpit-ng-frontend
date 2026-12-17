@@ -395,3 +395,10 @@ export const DEMO_QUERIES: DataQuery[] = [
     updatedAt: '2026-07-14T10:00:00Z',
   },
 ];
+
+/** Champs qui désignent la même chose dans des sources différentes (utilisé par la navigation avec contexte). */
+export const EQUIVALENT_FIELDS: string[][] = [
+  ['f-client', 'c-nom'],
+  ['f-client-id', 'c-id', 'p-client-id'],
+  ['f-num', 'p-facture-id'],
+];

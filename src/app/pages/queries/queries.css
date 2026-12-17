@@ -39,6 +39,10 @@ tbody tr:hover { background: #fafbfc; }
   padding: 1px 6px; font-size: 12px; font-weight: 600;
 }
 .muted { color: #4a5058; }
+.usage { padding: 4px 0; border: 0; background: none; font: inherit; color: #2563eb; white-space: nowrap; cursor: pointer; }
+.usages td { padding-top: 4px; border-top: 0; background: #fafbfc; }
+.usages ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: #4a5058; }
+.usages a { color: #2563eb; font-weight: 500; }
 .date { color: #8a9099; white-space: nowrap; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }

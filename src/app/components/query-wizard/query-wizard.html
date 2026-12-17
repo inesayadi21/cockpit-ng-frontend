@@ -127,6 +127,26 @@
                 </div>
               </div>
             }
+            @if (orderedFields().length > 1) {
+              <div class="label">Ordre des colonnes</div>
+              <p class="hint">Glissez un champ ou utilisez les flèches. Sans regroupement, le premier champ texte sert d'axe aux graphiques.</p>
+              <ol class="column-order">
+                @for (f of orderedFields(); track f.id; let i = $index) {
+                  <li draggable="true" [class.dragged]="draggedField() === f.id"
+                      (dragstart)="draggedField.set(f.id); $event.dataTransfer?.setData('text/plain', f.id)"
+                      (dragenter)="draggedField() && moveField(draggedField()!, f.id)"
+                      (dragover)="$event.preventDefault()"
+                      (drop)="$event.preventDefault()"
+                      (dragend)="draggedField.set(null)">
+                    <span>{{ f.label }} <small>{{ f.source }}</small></span>
+                    <button type="button" [attr.aria-label]="'Monter ' + f.label" [disabled]="$first"
+                            (click)="moveField(f.id, orderedFields()[i - 1]?.id)">↑</button>
+                    <button type="button" [attr.aria-label]="'Descendre ' + f.label" [disabled]="$last"
+                            (click)="moveField(f.id, orderedFields()[i + 1]?.id)">↓</button>
+                  </li>
+                }
+              </ol>
+            }
           }
 
           <!-- 5. Filtres -->

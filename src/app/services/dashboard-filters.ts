@@ -24,27 +24,35 @@ export function filterText(f: FilterDef): string {
 
 /** Traduit les choix de l'utilisateur en conditions compréhensibles par le moteur de requêtes. */
 export function toRuntimeFilters(filters: FilterDef[]): RuntimeFilter[] {
-  return filters.filter(isActive).map((f): RuntimeFilter => {
-    const fieldId = f.fieldId!;
-    const values = usefulValues(f.value);
-    switch (f.type) {
-      case 'daterange':
-        return { fieldId, operator: 'between', value: values[0] };
-      case 'text':
-        return { fieldId, operator: 'contains', value: values[0] };
-      case 'multiselect':
-        return { fieldId, operator: 'in', value: values.map((v) => f.valueMap?.[v] ?? v).join(',') };
-      default: {
-        // Une option peut représenter une période : « Exercice N » → du 1er janvier au 31 décembre
-        const mapped = f.valueMap?.[values[0]] ?? values[0];
-        return { fieldId, operator: Array.isArray(mapped) ? 'between' : 'eq', value: String(mapped) };
-      }
+  return filters.filter(isActive).map((f) => ({
+    ...toRuntimeFilter(f),
+    ...(f.excludedWidgets?.length && { excludedWidgets: f.excludedWidgets }),
+  }));
+}
+
+function toRuntimeFilter(f: FilterDef): RuntimeFilter {
+  const fieldId = f.fieldId!;
+  const values = usefulValues(f.value);
+  switch (f.type) {
+    case 'daterange':
+      return { fieldId, operator: 'between', value: values[0] };
+    case 'text':
+      return { fieldId, operator: 'contains', value: values[0] };
+    case 'multiselect':
+      return { fieldId, operator: 'in', value: values.map((v) => f.valueMap?.[v] ?? v).join(',') };
+    default: {
+      // Une option peut représenter une période : « Exercice N » → du 1er janvier au 31 décembre
+      const mapped = f.valueMap?.[values[0]] ?? values[0];
+      return { fieldId, operator: Array.isArray(mapped) ? 'between' : 'eq', value: String(mapped) };
     }
-  });
+  }
 }
 
 /** Filtres d'un widget : en cas de conflit sur un champ, le filtre du widget l'emporte (cahier §6.2). */
 export function widgetFilters(w: DashboardWidget, globals: RuntimeFilter[]): RuntimeFilter[] {
   const own = (w.filters ?? []).filter((f) => f.fieldId && f.value.trim());
-  return [...globals.filter((g) => !own.some((f) => f.fieldId === g.fieldId)), ...own];
+  const applied = globals.filter(
+    (g) => !g.excludedWidgets?.includes(w.id) && !own.some((f) => f.fieldId === g.fieldId),
+  );
+  return [...applied, ...own];
 }

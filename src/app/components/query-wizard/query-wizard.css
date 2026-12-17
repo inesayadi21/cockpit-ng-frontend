@@ -96,6 +96,17 @@ select.input { appearance: auto; }
 .checkbox:hover { background: #f6f7f9; }
 .checkbox input { accent-color: #2563eb; }
 
+/* Ordre des colonnes */
+.column-order { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; counter-reset: rang; }
+.column-order li { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid #e3e6ea; border-radius: 6px; background: white; font-size: 13px; cursor: grab; counter-increment: rang; }
+.column-order li::before { content: counter(rang); width: 20px; color: #8a9099; font-size: 12px; }
+.column-order li.dragged { border-color: #2563eb; background: #eff4ff; }
+.column-order span { flex: 1; }
+.column-order small { color: #8a9099; }
+.column-order button { width: 28px; height: 28px; border: 0; border-radius: 4px; background: none; color: #4a5058; cursor: pointer; }
+.column-order button:hover:enabled { background: #eceef1; }
+.column-order button:disabled { opacity: 0.3; cursor: default; }
+
 /* Lignes de formulaire (relations, filtres, transformations) */
 .logical { flex: 0 0 64px; width: 64px; }
 .row:has(.formula) { flex-wrap: wrap; }

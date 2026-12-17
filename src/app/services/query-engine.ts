@@ -97,7 +97,7 @@ function numberOrDate(value: Cell): number {
   return Number.isNaN(number) ? (dateValue(text) ?? NaN) : number;
 }
 
-function matches(left: Cell, operator: FilterOperator, rawValue: string): boolean {
+export function matches(left: Cell, operator: FilterOperator, rawValue: string): boolean {
   const text = String(left ?? '').toLowerCase();
   const value = rawValue.trim().toLowerCase();
   switch (operator) {

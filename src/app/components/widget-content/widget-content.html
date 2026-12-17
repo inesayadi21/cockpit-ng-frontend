@@ -8,7 +8,7 @@
   @switch (kind()) {
     @case ('kpi') {
       <div class="kpi">
-        <div class="kpi-value" [title]="kpi()" [style.color]="options()?.color">{{ kpi() }}</div>
+        <div class="kpi-value" [title]="kpi()" [style.color]="kpiColor()">{{ kpi() }}</div>
         @if (trend(); as t) {
           @if (options()?.showTrend !== false) {
             <div class="trend">
@@ -113,7 +113,10 @@
         @if (options()?.showLegend !== false) {
           <div class="legend-line">
             @for (s of matrix().series; track s; let i = $index) {
-              <span><i [style.background]="colors[i % colors.length]"></i>{{ s }}</span>
+              <button type="button" [class.off]="hidden().includes(s)" [attr.aria-pressed]="!hidden().includes(s)"
+                      title="Afficher ou masquer" (click)="toggleCategory(s); $event.stopPropagation()">
+                <i [style.background]="colors[i % colors.length]"></i>{{ s }}
+              </button>
             }
           </div>
         }
@@ -129,7 +132,9 @@
         </div>
         <div class="plot">
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            <path [attr.d]="line().area" [attr.fill]="color()" opacity="0.1" />
+            @if (options()?.showArea !== false) {
+              <path [attr.d]="line().area" [attr.fill]="color()" opacity="0.1" />
+            }
             <path
               [attr.d]="line().path"
               [attr.stroke]="color()"
@@ -142,7 +147,7 @@
             <b
               [style.left.%]="d.x"
               [style.top.%]="d.y"
-              [style.background]="color()"
+              [style.background]="options()?.showPoints === false ? 'transparent' : color()"
               [title]="d.label + ' : ' + format(d.value)"
             >
               @if (options()?.showValues) {
@@ -187,7 +192,13 @@
     }
 
     @case ('table') {
-      <app-data-grid [table]="table()" />
+      <app-data-grid
+        [table]="table()"
+        [showTotals]="!!options()?.showTotals"
+        [rules]="options()?.rules ?? []"
+        [clickable]="clickableRows()"
+        (rowClick)="rowClick.emit($event)"
+      />
     }
 
     @default {
@@ -195,16 +206,19 @@
       <div class="pie-wrap">
         <div class="pie" [style.background]="gradient()">
           @if (kind() === 'donut') {
-            <span></span>
+            <span [title]="format(shownTotal())">{{ options()?.showTotal ? short(shownTotal()) : '' }}</span>
           }
         </div>
         @if (options()?.showLegend !== false) {
           <ul>
             @for (s of slices(); track s.label) {
               <li [title]="s.label + ' : ' + format(s.value)">
-                <i [style.background]="s.color"></i>
-                <span>{{ s.label }}</span>
-                <strong>{{ s.percent }} %</strong>
+                <button type="button" [class.off]="s.hidden" [attr.aria-pressed]="!s.hidden"
+                        (click)="toggleCategory(s.label); $event.stopPropagation()">
+                  <i [style.background]="s.color"></i>
+                  <span>{{ s.label }}</span>
+                  <strong>{{ s.hidden ? '—' : options()?.showValues ? number(s.value) : s.percent + ' %' }}</strong>
+                </button>
               </li>
             }
           </ul>

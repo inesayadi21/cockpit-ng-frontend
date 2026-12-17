@@ -71,6 +71,11 @@ demo-data.ts  →  query-engine.ts  →  widget-content  →  visionneuse / édi
 - `services/query-engine.ts` : fonctions pures, sans Angular. Toute règle de calcul est ici.
 - `services/dashboard-filters.ts` : traduit les filtres de l'écran pour le moteur.
 - `services/dashboard-layout.ts` : placement sur la grille et résolution des collisions.
+- `services/dashboard-context.ts` : clic sur une ligne de tableau → autre tableau de bord filtré sur cette ligne.
+  Le contexte et le fil d'Ariane voyagent dans l'historique du navigateur, jamais dans l'adresse.
+- `services/dashboard-transfer.ts` : export et import d'un tableau de bord **avec ses requêtes** ; le fichier est
+  vérifié en entier avant l'import.
+- Sans zone.js, un changement déclenché hors d'un clic (minuterie, bouton « précédent ») doit appeler `markForCheck()`.
 - `services/xlsx.ts` : fabrique les fichiers Excel, sans bibliothèque (un .xlsx est un ZIP de fichiers XML).
 - Sauvegarde automatique : l'éditeur range le travail en cours dans un **brouillon à part**
   (`cockpitng.draft.v1.<id>`) ; la version publiée ne change qu'au clic sur « Enregistrer ».

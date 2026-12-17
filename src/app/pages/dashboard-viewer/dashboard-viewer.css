@@ -416,6 +416,15 @@ lucide-icon.spin {
 .canvas-widget.link:hover { border-color: #2563eb; }
 .canvas-grid.normal { gap: 12px; }
 .canvas-grid.airy { gap: 18px; }
+.context-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid #e5e7eb; background: white; font-size: 12px; color: #6b7280; }
+.context-bar nav button { background: none; border: 0; padding: 4px 0; font: inherit; color: #2563eb; cursor: pointer; }
+.context-bar strong { color: #1a1d21; font-weight: 600; }
+.context-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 12px; background: #eff4ff; color: #1d4ed8; font-weight: 500; }
+.context-chip button { display: flex; padding: 4px; border: 0; background: none; color: inherit; cursor: pointer; }
+.data-modal.narrow { max-width: 460px; }
+.detail { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 10px 16px; max-height: 60vh; overflow: auto; margin: 0; padding: 16px 18px; font-size: 13px; }
+.detail dt { color: #6b7280; }
+.detail dd { margin: 0; font-weight: 500; color: #1a1d21; overflow-wrap: anywhere; }
 .data-modal.wide { max-width: 1000px; }
 .max-body { height: 60vh; padding: 18px; }
 .applied { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 18px 0; font-size: 12px; color: #6b7280; }

@@ -3,7 +3,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
+import { contextFields } from '../../services/dashboard-context';
 import {
+  CellRule,
   DashboardConfig,
   DashboardDataService,
   DashboardWidget,
@@ -11,7 +13,7 @@ import {
   WidgetOptions,
 } from '../../services/dashboard-data';
 import { clampBox, findFreePlace, resolveCollisions } from '../../services/dashboard-layout';
-import { queryFields, sourceSummary } from '../../services/query-engine';
+import { Column, displayTable, queryFields, sourceSummary } from '../../services/query-engine';
 import { QueryStore } from '../../services/query-store';
 import { DataField, FilterOperator, RuntimeFilter } from '../../models/query';
 import { CHART_COLORS, WidgetContent } from '../../components/widget-content/widget-content';
@@ -307,6 +309,32 @@ export class DashboardEditor {
 
   removeFilter(w: DashboardWidget, index: number) {
     this.patch({ filters: w.filters?.filter((_, i) => i !== index) });
+  }
+
+  // ---------- Tableau : règles de couleur et champ transmis ----------
+
+  columnsOf(w: DashboardWidget): Column[] {
+    const query = this.store.find(w.queryId);
+    return query ? displayTable({ ...query, rowLimit: 1 }).cols : [];
+  }
+
+  contextFieldsOf(w: DashboardWidget): DataField[] {
+    const query = this.store.find(w.queryId);
+    return query ? contextFields(query) : [];
+  }
+
+  addRule(w: DashboardWidget) {
+    const columnId = this.columnsOf(w)[0]?.id;
+    if (!columnId) return;
+    this.patchOptions({ rules: [...(w.options?.rules ?? []), { columnId, operator: 'gt', value: '', level: 'bad' }] });
+  }
+
+  setRule(w: DashboardWidget, index: number, change: Partial<CellRule>) {
+    this.patchOptions({ rules: w.options?.rules?.map((r, i) => (i === index ? { ...r, ...change } : r)) });
+  }
+
+  removeRule(w: DashboardWidget, index: number) {
+    this.patchOptions({ rules: w.options?.rules?.filter((_, i) => i !== index) });
   }
 
   get otherDashboards() {

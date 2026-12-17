@@ -225,6 +225,23 @@ export class QueryWizard implements OnInit {
     }
   }
 
+  /** Champs cochés, dans l'ordre des colonnes du résultat. */
+  orderedFields = computed(() =>
+    this.selectedFields().flatMap((id) => this.allFields().find((f) => f.id === id) ?? []),
+  );
+  draggedField = signal<string | null>(null);
+
+  /** Place un champ juste à l'endroit occupé par un autre. */
+  moveField(id: string, targetId: string | undefined): void {
+    if (!targetId || id === targetId) return;
+    this.selectedFields.update((list) => {
+      const to = list.indexOf(targetId);
+      const next = list.filter((x) => x !== id);
+      next.splice(to, 0, id);
+      return next;
+    });
+  }
+
   // ---- Filtres ----
   addFilter(): void {
     this.filters.update((l) => [...l, { field: this.allFields()[0]?.id ?? '', op: this.operators[0], value: '', logical: 'AND' }]);

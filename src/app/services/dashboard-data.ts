@@ -1,8 +1,16 @@
 import { Injectable } from '@angular/core';
-import { RuntimeFilter } from '../models/query';
+import { FilterOperator, RuntimeFilter } from '../models/query';
 
 export type WidgetKind =
   | 'kpi' | 'bar' | 'stacked' | 'line' | 'pie' | 'donut' | 'heatmap' | 'gauge' | 'table' | 'text';
+
+/** Règle de couleur d'un tableau : « si la colonne … alors la cellule est verte/orange/rouge » */
+export interface CellRule {
+  columnId: string;
+  operator: FilterOperator;
+  value: string;
+  level: 'good' | 'warn' | 'bad';
+}
 
 export interface WidgetOptions {
   color?: string;
@@ -13,6 +21,20 @@ export interface WidgetOptions {
   showValues?: boolean;
   allowRawData?: boolean;
   allowExport?: boolean;
+  /** Seuils de couleur (KPI, jauge). Vert < orange signifie « plus c'est petit, mieux c'est ». */
+  goodAt?: number;
+  warnAt?: number;
+  /** Barres : automatique si absent (horizontal au-delà de 8 catégories) */
+  orientation?: 'vertical' | 'horizontal';
+  /** Barres empilées ramenées à 100 % */
+  percent?: boolean;
+  showPoints?: boolean;
+  showArea?: boolean;
+  /** Anneau : total au centre */
+  showTotal?: boolean;
+  /** Tableau : ligne de totaux et règles de couleur */
+  showTotals?: boolean;
+  rules?: CellRule[];
 }
 
 /** Un widget ne contient aucune donnée : il désigne une requête, exécutée à l'affichage. */
@@ -31,6 +53,8 @@ export interface DashboardWidget {
   filters?: RuntimeFilter[];
   /** Tableau de bord ouvert au clic */
   navigateTo?: string;
+  /** Tableau : champ de la ligne cliquée transmis au tableau de bord ouvert */
+  contextFieldId?: string;
   options?: WidgetOptions;
   col: number;
   row: number;
@@ -52,6 +76,10 @@ export interface FilterDef {
   fieldId?: string;
   /** Correspondance option affichée → valeur(s) des données, ou [début, fin] pour une période */
   valueMap?: Record<string, string | string[]>;
+  /** Widgets que ce filtre ne touche pas */
+  excludedWidgets?: string[];
+  /** Réservé aux éditeurs : appliqué, mais absent de la barre de filtres */
+  hidden?: boolean;
 }
 
 export type Density = 'compact' | 'normal' | 'airy';
@@ -97,6 +125,8 @@ export interface DashboardMeta {
   createdAt: string;
   owner: string;
   tags: string[];
+  /** Dossier choisi par l'utilisateur ; absent = non classé */
+  folder?: string;
   favorite: boolean;
   archived: boolean;
   /** Partagé avec moi par quelqu'un d'autre (à ne pas confondre avec `access`) */
@@ -313,10 +343,18 @@ export class DashboardDataService {
 
   // ---------- Création, duplication, suppression ----------
 
-  createDashboard(input: { name?: string; description?: string; color?: string; template?: string }): DashboardSummary {
+  createDashboard(input: {
+    name?: string;
+    description?: string;
+    color?: string;
+    template?: string;
+    tags?: string[];
+    /** Contenu importé ; l'emporte sur le modèle */
+    content?: Omit<DashboardConfig, 'id' | 'name' | 'status'>;
+  }): DashboardSummary {
     const id = 'd-' + crypto.randomUUID();
     const name = input.name?.trim() || 'Nouveau tableau de bord';
-    const model = this.templates[input.template ?? ''];
+    const model = input.content ?? this.templates[input.template ?? ''];
     const base: Omit<DashboardConfig, 'id' | 'name' | 'status'> = model
       ? structuredClone(model)
       : { columns: 12, density: 'compact', refreshSeconds: 0, filters: [], widgets: [] };
@@ -329,7 +367,7 @@ export class DashboardDataService {
       updatedAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
       owner: 'Vous',
-      tags: [],
+      tags: input.tags ?? [],
       favorite: false,
       archived: false,
       shared: false,
@@ -388,6 +426,14 @@ export class DashboardDataService {
     this.commit();
   }
 
+  /** Range un tableau de bord dans un dossier ; un nom vide le sort de son dossier. */
+  moveToFolder(id: string, folder: string): void {
+    const m = this.metas.find((x) => x.id === id);
+    if (!m) return;
+    m.folder = folder.trim() || undefined;
+    this.commit();
+  }
+
   updateAccess(id: string, access: string): void {
     const m = this.metas.find((x) => x.id === id);
     if (!m) return;
@@ -396,7 +442,6 @@ export class DashboardDataService {
     this.commit();
   }
 
-  /** Enregistre le travail de l'éditeur (nom, statut, widgets, filtres, réglages). */
   // ---------- Sauvegarde automatique ----------
   // Rangée à part : un tableau publié ne doit pas changer pour ses lecteurs tant que
   // l'auteur n'a pas cliqué sur « Enregistrer ».
@@ -430,6 +475,7 @@ export class DashboardDataService {
     return 'cockpitng.draft.v1.' + id;
   }
 
+  /** Enregistre le travail de l'éditeur (nom, statut, widgets, filtres, réglages). */
   saveDashboard(config: DashboardConfig): void {
     this.clearDraft(config.id);
     if (!this.dashboards[config.id]) return;
@@ -440,10 +486,14 @@ export class DashboardDataService {
     this.commit();
   }
 
-  /** Nombre de widgets qui utilisent une requête, tous tableaux de bord confondus. */
-  countWidgetsUsing(queryId: string): number {
+  /** Tableaux de bord et widgets qui utilisent une requête. */
+  usagesOf(queryId: string): { id: string; name: string; widgets: string[] }[] {
     return Object.values(this.dashboards)
-      .flatMap((d) => d.widgets)
-      .filter((w) => w.queryId === queryId).length;
+      .map((d) => ({
+        id: d.id,
+        name: d.name,
+        widgets: d.widgets.filter((w) => w.queryId === queryId).map((w) => w.title),
+      }))
+      .filter((d) => d.widgets.length);
   }
 }

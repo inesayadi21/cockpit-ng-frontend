@@ -72,6 +72,8 @@ export interface RuntimeFilter {
   fieldId: string;
   operator: FilterOperator;
   value: string;
+  /** Widgets que ce filtre global ne doit pas toucher */
+  excludedWidgets?: string[];
 }
 
 export const AGG_COLUMN = 'agg';

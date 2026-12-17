@@ -31,4 +31,11 @@ describe('Filtres du tableau de bord', () => {
     const global = { fieldId: 'champ', operator: 'eq' as const, value: 'Tunis' };
     expect(widgetFilters(widget, [global, other])).toEqual([other, own]);
   });
+
+  it('épargne les widgets exclus du filtre global', () => {
+    const [global] = toRuntimeFilters([filter({ value: 'Tunis', excludedWidgets: ['w'] })]);
+    const widget = { id: 'w', kind: 'bar' as const, title: '', col: 1, row: 1, width: 1, height: 1 };
+    expect(widgetFilters(widget, [global])).toEqual([]);
+    expect(widgetFilters({ ...widget, id: 'autre' }, [global])).toEqual([global]);
+  });
 });

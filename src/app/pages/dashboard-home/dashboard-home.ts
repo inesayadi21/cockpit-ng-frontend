@@ -1,13 +1,14 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
-  Archive, ArchiveRestore, Copy, Ellipsis, Layers, LayoutGrid, List, LucideAngularModule, Pencil, Plus, Search, Share2, Star, Trash2, Users,
+  Archive, ArchiveRestore, Copy, Download, Ellipsis, Folder, Layers, LayoutGrid, List, LucideAngularModule, Pencil, Plus, Search, Share2, Star, Trash2, Upload, Users,
 } from 'lucide-angular';
 import { NewDashboardModal } from '../../components/new-dashboard-modal/new-dashboard-modal';
 import { ShareModal } from '../../components/share-modal/share-modal';
 import { ACCESS_LABELS, DashboardDataService, DashboardSummary } from '../../services/dashboard-data';
+import { DashboardTransfer } from '../../services/dashboard-transfer';
 
 @Component({
   selector: 'app-dashboard-home',
@@ -17,8 +18,14 @@ import { ACCESS_LABELS, DashboardDataService, DashboardSummary } from '../../ser
 })
 export class DashboardHome implements OnInit {
   readonly icons = {
-    Archive, ArchiveRestore, Copy, Ellipsis, Layers, LayoutGrid, List, Pencil, Plus, Search, Share2, Star, Trash2, Users,
+    Archive, ArchiveRestore, Copy, Download, Ellipsis, Folder, Layers, LayoutGrid, List, Pencil, Plus, Search, Share2,
+    Star, Trash2, Upload, Users,
   };
+  private transfer = inject(DashboardTransfer);
+  private cdr = inject(ChangeDetectorRef);
+  /** Dossier affiché ; '' = tous */
+  folder = '';
+  importError = '';
   activeTab: string = 'mine';
   view: string = 'grid';
   sort: string = 'updated';
@@ -49,6 +56,7 @@ export class DashboardHome implements OnInit {
   }
 
   get emptyText(): string {
+    if (this.currentFolder) return 'Ce dossier ne contient rien dans cet onglet.';
     if (this.search.trim()) return 'Aucun tableau de bord ne correspond à votre recherche.';
     if (this.activeTab === 'shared') return 'Aucun tableau de bord ne vous a encore été partagé.';
     if (this.activeTab === 'favorites') return 'Cliquez sur l’étoile d’un tableau de bord pour le retrouver ici.';
@@ -76,10 +84,12 @@ export class DashboardHome implements OnInit {
       list = list.filter((d) => d.favorite);
     }
 
+    if (this.currentFolder) list = list.filter((d) => d.folder === this.currentFolder);
+
     if (this.search.trim()) {
       const q = this.search.toLowerCase();
       list = list.filter((d) =>
-        [d.name, d.description, ...d.tags].some((text) => text.toLowerCase().includes(q))
+        [d.name, d.description, d.folder ?? '', ...d.tags].some((text) => text.toLowerCase().includes(q))
       );
     }
 
@@ -94,6 +104,60 @@ export class DashboardHome implements OnInit {
     }
 
     return list;
+  }
+
+  // ---------- Dossiers ----------
+
+  /** Un dossier existe tant qu'il contient au moins un tableau de bord. */
+  get folders(): string[] {
+    const names = this.dashboards.flatMap((d) => d.folder ?? []);
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b, 'fr'));
+  }
+
+  /** Le dossier choisi a pu disparaître (dernier tableau déplacé) : on revient alors à « Tous ». */
+  get currentFolder(): string {
+    return this.folders.includes(this.folder) ? this.folder : '';
+  }
+
+  trackByValue(_: number, value: string) {
+    return value;
+  }
+
+  moveToFolder(d: DashboardSummary, name: string) {
+    this.closeMenu();
+    const wanted = name.trim();
+    // « finance » rejoint « Finance » au lieu de créer un deuxième dossier
+    const existing = this.folders.find((f) => f.toLowerCase() === wanted.toLowerCase());
+    this.dataService.moveToFolder(d.id, existing ?? wanted);
+  }
+
+  // ---------- Import et export de la configuration ----------
+
+  exportDashboard(d: DashboardSummary) {
+    this.closeMenu();
+    const file = this.transfer.export(d.id);
+    if (!file) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${d.name.replace(/[\\/:*?"<>|]+/g, '-')}.cockpitng.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async importDashboard(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = ''; // permet de choisir deux fois de suite le même fichier
+    if (!file) return;
+    const tooBig = file.size > 2_000_000;
+    const id = tooBig ? null : this.transfer.import(await file.text());
+    this.importError = id
+      ? ''
+      : tooBig
+        ? `« ${file.name} » est trop volumineux (2 Mo maximum).`
+        : `« ${file.name} » n'est pas une configuration de tableau de bord valable. Rien n'a été importé.`;
+    this.cdr.markForCheck();
+    if (id) this.router.navigate(['/dashboard', id]);
   }
 
   toggleFavorite(d: DashboardSummary) {

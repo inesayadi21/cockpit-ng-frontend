@@ -177,7 +177,7 @@
         <ng-template #withQuery>
           <label class="field-label" for="w-query">SOURCE DE DONNÉES (REQUÊTE)</label>
           <select id="w-query" class="full-input" [ngModel]="w.queryId ?? ''"
-                  (ngModelChange)="patch({ queryId: $event || undefined, filters: [] })">
+                  (ngModelChange)="patch({ queryId: $event || undefined, filters: [], contextFieldId: undefined, options: { ...w.options, rules: [] } })">
             <option value="">— Aucune —</option>
             <option *ngFor="let q of store.queries()" [value]="q.id">{{ q.name }} · {{ sourceSummary(q) }}</option>
           </select>
@@ -227,10 +227,82 @@
           <input type="checkbox" [ngModel]="w.options?.showLegend !== false" (ngModelChange)="patchOptions({ showLegend: $event })" />
           Afficher la légende
         </label>
-        <label class="check" *ngIf="['bar', 'line', 'heatmap'].includes(w.kind)">
+        <label class="check" *ngIf="['bar', 'line', 'heatmap', 'pie', 'donut'].includes(w.kind)">
           <input type="checkbox" [ngModel]="!!w.options?.showValues" (ngModelChange)="patchOptions({ showValues: $event })" />
           Afficher les valeurs
         </label>
+        <label class="check" *ngIf="w.kind === 'stacked'">
+          <input type="checkbox" [ngModel]="!!w.options?.percent" (ngModelChange)="patchOptions({ percent: $event })" />
+          Empiler en pourcentage (100 %)
+        </label>
+        <label class="check" *ngIf="w.kind === 'donut'">
+          <input type="checkbox" [ngModel]="!!w.options?.showTotal" (ngModelChange)="patchOptions({ showTotal: $event })" />
+          Afficher le total au centre
+        </label>
+        <ng-container *ngIf="w.kind === 'line'">
+          <label class="check">
+            <input type="checkbox" [ngModel]="w.options?.showPoints !== false" (ngModelChange)="patchOptions({ showPoints: $event })" />
+            Afficher les points
+          </label>
+          <label class="check">
+            <input type="checkbox" [ngModel]="w.options?.showArea !== false" (ngModelChange)="patchOptions({ showArea: $event })" />
+            Remplir la zone sous la courbe
+          </label>
+        </ng-container>
+
+        <ng-container *ngIf="w.kind === 'bar'">
+          <label class="field-label" for="w-orientation">ORIENTATION</label>
+          <select id="w-orientation" class="full-input" [ngModel]="w.options?.orientation ?? ''"
+                  (ngModelChange)="patchOptions({ orientation: $event || undefined })">
+            <option value="">Automatique</option>
+            <option value="vertical">Verticale</option>
+            <option value="horizontal">Horizontale</option>
+          </select>
+        </ng-container>
+
+        <ng-container *ngIf="w.kind === 'kpi' || w.kind === 'gauge'">
+          <span class="field-label">SEUILS DE COULEUR{{ w.kind === 'gauge' || w.kpiFormat === 'percent' ? " (EN % DE L'OBJECTIF)" : '' }}</span>
+          <div class="field-row">
+            <label class="field">Vert à partir de
+              <input type="number" [placeholder]="w.kind === 'gauge' ? '80' : ''" [ngModel]="w.options?.goodAt"
+                     (ngModelChange)="patchOptions({ goodAt: $event ?? undefined })" />
+            </label>
+            <label class="field">Orange à partir de
+              <input type="number" [placeholder]="w.kind === 'gauge' ? '50' : ''" [ngModel]="w.options?.warnAt"
+                     (ngModelChange)="patchOptions({ warnAt: $event ?? undefined })" />
+            </label>
+          </div>
+          <p class="hint">Rouge sinon. Si une petite valeur est meilleure, donnez au vert un seuil plus petit que l'orange.</p>
+        </ng-container>
+
+        <ng-container *ngIf="w.kind === 'table'">
+          <label class="check">
+            <input type="checkbox" [ngModel]="!!w.options?.showTotals" (ngModelChange)="patchOptions({ showTotals: $event })" />
+            Afficher une ligne de totaux
+          </label>
+          <span class="field-label">COULEUR DES CELLULES</span>
+          <div class="own-filter" *ngFor="let r of w.options?.rules; let i = index; trackBy: trackByIndex">
+            <select class="full-input" aria-label="Colonne" [ngModel]="r.columnId" (ngModelChange)="setRule(w, i, { columnId: $event })">
+              <option *ngFor="let c of columnsOf(w); trackBy: trackById" [value]="c.id">{{ c.label }}</option>
+            </select>
+            <select class="full-input" aria-label="Condition" [ngModel]="r.operator" (ngModelChange)="setRule(w, i, { operator: $event })">
+              <option *ngFor="let o of filterOperators" [value]="o.value">{{ o.label }}</option>
+            </select>
+            <input class="full-input" type="text" placeholder="Valeur" aria-label="Valeur"
+                   [ngModel]="r.value" (ngModelChange)="setRule(w, i, { value: $event })" />
+            <select class="full-input" aria-label="Couleur" [ngModel]="r.level" (ngModelChange)="setRule(w, i, { level: $event })">
+              <option value="good">Vert</option>
+              <option value="warn">Orange</option>
+              <option value="bad">Rouge</option>
+            </select>
+            <button class="delete-btn" aria-label="Supprimer la règle" (click)="removeRule(w, i)">
+              <lucide-icon name="trash-2" [size]="14"></lucide-icon>
+            </button>
+          </div>
+          <button class="btn-secondary" *ngIf="columnsOf(w).length" (click)="addRule(w)">+ Ajouter une règle</button>
+          <p class="hint">La première règle respectée l'emporte.</p>
+        </ng-container>
+
         <p class="hint">En consultation, un widget sans titre n'affiche pas non plus ses boutons d'action.</p>
       </div>
 
@@ -264,6 +336,19 @@
           <option value="">— Aucun —</option>
           <option *ngFor="let d of otherDashboards; trackBy: trackById" [value]="d.id">{{ d.name }}</option>
         </select>
+        <ng-container *ngIf="w.kind === 'table'">
+          <ng-container *ngIf="w.navigateTo && contextFieldsOf(w).length">
+            <label class="field-label" for="w-context">CHAMP TRANSMIS PAR LA LIGNE CLIQUÉE</label>
+            <select id="w-context" class="full-input" [ngModel]="w.contextFieldId ?? contextFieldsOf(w)[0].id"
+                    (ngModelChange)="patch({ contextFieldId: $event })">
+              <option *ngFor="let f of contextFieldsOf(w); trackBy: trackById" [value]="f.id">{{ f.label }}</option>
+            </select>
+          </ng-container>
+          <p class="hint">
+            {{ w.navigateTo ? 'Un clic sur une ligne ouvre ce tableau de bord, filtré sur la valeur de la ligne.'
+                            : 'Sans lien, un clic sur une ligne ouvre le détail de l’enregistrement.' }}
+          </p>
+        </ng-container>
         <ng-container *ngIf="w.kind !== 'text'">
           <label class="check">
             <input type="checkbox" [ngModel]="w.options?.allowRawData !== false" (ngModelChange)="patchOptions({ allowRawData: $event })" />

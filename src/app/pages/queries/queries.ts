@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { LucideAngularModule, Search, Plus, Share2, Lock, Pencil, Copy, Trash2, Sparkles } from 'lucide-angular';
 import { QueryStore } from '../../services/query-store';
 import { DashboardDataService } from '../../services/dashboard-data';
@@ -8,7 +9,7 @@ import { QueryWizard } from '../../components/query-wizard/query-wizard';
 
 @Component({
   selector: 'app-queries',
-  imports: [LucideAngularModule, QueryWizard],
+  imports: [RouterLink, LucideAngularModule, QueryWizard],
   templateUrl: './queries.html',
   styleUrl: './queries.css',
 })
@@ -26,21 +27,27 @@ export class Queries {
 
   search = signal('');
   wizardOpen = signal(false);
+  /** Requête dont on affiche les utilisations */
+  opened = signal('');
   /** Requête en cours de modification ; undefined = création */
   editing = signal<{ query: DataQuery; widgets: number } | undefined>(undefined);
 
   /** Requêtes mises en forme pour le tableau. */
   private rows = computed(() =>
-    this.store.queries().map((q) => ({
+    this.store.queries().map((q) => {
+      const usages = this.dashboards.usagesOf(q.id);
+      return {
       id: q.id,
       name: q.name,
       description: q.description,
       shared: q.shared,
       sources: DATA_SOURCES.filter((s) => q.sourceIds.includes(s.id)).map((s) => s.label),
       transformations: q.transformations.length,
-      widgets: this.dashboards.countWidgetsUsing(q.id),
+      usages,
+      widgets: usages.reduce((n, d) => n + d.widgets.length, 0),
       modified: new Date(q.updatedAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }),
-    })),
+      };
+    }),
   );
 
   filtered = computed(() => {

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RuntimeFilter } from '../../models/query';
 import { DashboardWidget } from '../../services/dashboard-data';
 import { widgetFilters } from '../../services/dashboard-filters';
@@ -9,6 +9,7 @@ import {
   displayTable,
   formatValue,
   isAmountQuery,
+  Row,
 } from '../../services/query-engine';
 import { QueryStore } from '../../services/query-store';
 import { DataGrid } from '../data-grid/data-grid';
@@ -20,6 +21,16 @@ export function niceMax(value: number): number {
   if (value <= 0) return 1;
   const power = 10 ** Math.floor(Math.log10(value));
   return [1, 2, 2.5, 5, 10].map((s) => s * power).find((m) => m >= value)!;
+}
+
+/** Couleur d'une valeur selon ses seuils ; vert < orange = « plus c'est petit, mieux c'est ». */
+export function levelColor(value: number, goodAt?: number, warnAt?: number): string | undefined {
+  if (goodAt === undefined && warnAt === undefined) return undefined;
+  const good = goodAt ?? Infinity;
+  const warn = warnAt ?? goodAt!;
+  const smaller = goodAt !== undefined && warnAt !== undefined && goodAt < warnAt;
+  const reaches = (limit: number) => (smaller ? value <= limit : value >= limit);
+  return reaches(good) ? '#15803d' : reaches(warn) ? '#b45309' : '#dc2626';
 }
 
 /**
@@ -40,7 +51,21 @@ export class WidgetContent {
   /** Filtres globaux du tableau de bord */
   filters = input<RuntimeFilter[]>([]);
 
+  /** Un clic sur une ligne de tableau est utile (consultation) ou non (éditeur) */
+  clickableRows = input(false);
+  rowClick = output<Row>();
+
   readonly colors = CHART_COLORS;
+  /** Catégories masquées en cliquant sur la légende (le temps de la visite) */
+  hidden = signal<string[]>([]);
+
+  toggleCategory(label: string): void {
+    this.hidden.update((h) => (h.includes(label) ? h.filter((x) => x !== label) : [...h, label]));
+  }
+
+  /** Forme courte pour les petits espaces : 1 533 000 → « 1,5 M » */
+  readonly short = (v: number) =>
+    new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
   readonly number = (v: number) => formatValue(v, 'number');
 
   kind = computed(() => this.widget().kind);
@@ -92,6 +117,14 @@ export class WidgetContent {
     }
   });
 
+  kpiColor = computed(() => {
+    const o = this.options();
+    const format = this.widget().kpiFormat;
+    const value =
+      format === 'percent' ? this.ratio() : format === 'integer' ? this.table().rows.length : this.total();
+    return (value === null ? undefined : levelColor(value, o?.goodAt, o?.warnAt)) ?? o?.color;
+  });
+
   /** Évolution entre les deux derniers mois ; null si la requête n'est pas mensuelle. */
   trend = computed(() => {
     const months = this.points().filter((p) => /^(Jan|Fév|Mar|Avr|Mai|Juin|Juil|Août|Sep|Oct|Nov|Déc)$/.test(p.label));
@@ -108,7 +141,10 @@ export class WidgetContent {
 
   max = computed(() => niceMax(Math.max(0, ...this.points().map((p) => p.value))));
   ticks = computed(() => [1, 0.5, 0].map((r) => this.number(this.max() * r)));
-  horizontal = computed(() => this.points().length > 8);
+  horizontal = computed(() => {
+    const wanted = this.options()?.orientation;
+    return wanted ? wanted === 'horizontal' : this.points().length > 8;
+  });
 
   /** Tracé dans un repère 100 × 100, étiré à la taille du widget. */
   line = computed(() => {
@@ -134,14 +170,16 @@ export class WidgetContent {
   // ---------- Barres empilées et carte de chaleur ----------
 
   stacks = computed(() => {
-    const { labels, values } = this.matrix();
+    const { labels, series, values: all } = this.matrix();
+    const values = all.map((r) => r.map((v, j) => (this.hidden().includes(series[j]) ? 0 : v)));
+    const percent = !!this.options()?.percent;
     const totals = values.map((r) => r.reduce((a, b) => a + b, 0));
     const max = niceMax(Math.max(0, ...totals));
     return {
-      ticks: [1, 0.5, 0].map((r) => this.number(max * r)),
+      ticks: percent ? ['100 %', '50 %', '0 %'] : [1, 0.5, 0].map((r) => this.number(max * r)),
       bars: labels.map((label, i) => ({
         label,
-        height: (totals[i] / max) * 100,
+        height: percent ? (totals[i] ? 100 : 0) : (totals[i] / max) * 100,
         parts: values[i].map((v) => ({ value: v, size: totals[i] ? (v / totals[i]) * 100 : 0 })),
       })),
     };
@@ -151,19 +189,27 @@ export class WidgetContent {
 
   // ---------- Secteurs ----------
 
+  shownTotal = computed(() =>
+    this.points().reduce((s, p) => (this.hidden().includes(p.label) ? s : s + p.value), 0),
+  );
+
   slices = computed(() =>
-    this.points().map((p, i) => ({
-      ...p,
-      color: CHART_COLORS[i % CHART_COLORS.length],
-      percent: this.total() ? Math.round((p.value / this.total()) * 100) : 0,
-    })),
+    this.points().map((p, i) => {
+      const hidden = this.hidden().includes(p.label);
+      return {
+        ...p,
+        hidden,
+        color: CHART_COLORS[i % CHART_COLORS.length],
+        percent: hidden || !this.shownTotal() ? 0 : Math.round((p.value / this.shownTotal()) * 100),
+      };
+    }),
   );
 
   gradient = computed(() => {
-    const total = this.total();
+    const total = this.shownTotal();
     if (total <= 0) return '#eceef1';
     let done = 0;
-    const stops = this.slices().map((s) => {
+    const stops = this.slices().filter((s) => !s.hidden).map((s) => {
       const start = (done / total) * 360;
       done += s.value;
       return `${s.color} ${start}deg ${(done / total) * 360}deg`;
@@ -181,7 +227,7 @@ export class WidgetContent {
       percent,
       // longueur de l'arc : 100 = demi-cercle complet
       arc: Math.min(100, Math.max(0, r)),
-      color: r >= 80 ? '#16a34a' : r >= 50 ? '#d97706' : '#dc2626',
+      color: levelColor(r, this.options()?.goodAt ?? 80, this.options()?.warnAt ?? 50),
     };
   });
 }

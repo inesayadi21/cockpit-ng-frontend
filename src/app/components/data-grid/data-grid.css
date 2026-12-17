@@ -13,3 +13,12 @@ td { padding: 6px 8px; border-bottom: 1px solid #eceef1; color: #1a1d21; }
 .foot select { margin-left: auto; height: 24px; border: 1px solid #e3e6ea; border-radius: 4px; font-size: 11px; background: white; }
 .foot button { width: 24px; height: 24px; border: 1px solid #e3e6ea; border-radius: 4px; background: white; cursor: pointer; }
 .foot button:disabled { opacity: 0.4; cursor: default; }
+
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background-color: #f6f7f9; }
+tr.clickable:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+tfoot td { position: sticky; bottom: 0; background: #f6f7f9; border-top: 1px solid #cfd4da; font-weight: 600; }
+/* Règles de couleur : le gras évite de ne compter que sur la couleur */
+td.good, tr.clickable:hover td.good { background: #f0fdf4; color: #15803d; font-weight: 600; }
+td.warn, tr.clickable:hover td.warn { background: #fffbeb; color: #b45309; font-weight: 600; }
+td.bad, tr.clickable:hover td.bad { background: #fef2f2; color: #b91c1c; font-weight: 600; }

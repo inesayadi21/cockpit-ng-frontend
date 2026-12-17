@@ -7,7 +7,7 @@
   <div class="viewer-topbar" *ngIf="!kioskMode">
     <button class="back-btn" (click)="goBack()">
       <lucide-icon name="arrow-left" [size]="16"></lucide-icon>
-      Retour
+      {{ trail.length ? 'Retour à ' + trail[trail.length - 1].name : 'Retour' }}
     </button>
 
     <span class="bar-divider" [style.background-color]="color"></span>
@@ -57,10 +57,26 @@
     <lucide-icon name="x" [size]="18"></lucide-icon>
   </button>
 
-  <div class="filters-bar" *ngIf="filters.length > 0 && !kioskMode">
+  <div class="context-bar" *ngIf="(trail.length || context) && !kioskMode">
+    <nav aria-label="Fil d'Ariane">
+      <ng-container *ngFor="let step of trail; let i = index; trackBy: trackByIndex">
+        <button type="button" (click)="goToStep(i)">{{ step.name }}</button> ›
+      </ng-container>
+      <strong>{{ dashboardName }}</strong>
+    </nav>
+    <span class="context-chip" *ngIf="context as c">
+      {{ c.label }} : {{ c.value }}
+      <button type="button" aria-label="Retirer ce filtre" (click)="clearContext()">
+        <lucide-icon name="x" [size]="13"></lucide-icon>
+      </button>
+    </span>
+    <span *ngIf="outOfContext.length">Non filtré : {{ outOfContext.join(', ') }}</span>
+  </div>
+
+  <div class="filters-bar" *ngIf="visibleFilters.length > 0 && !kioskMode">
     <lucide-icon name="filter" [size]="15" color="#6b7280"></lucide-icon>
 
-    <div class="filter-group" *ngFor="let f of filters; trackBy: trackById">
+    <div class="filter-group" *ngFor="let f of visibleFilters; trackBy: trackById">
       <label>{{ f.label }}</label>
 
       <select *ngIf="f.type === 'select'" [attr.aria-label]="f.label"
@@ -124,7 +140,8 @@
         </div>
 
         <div class="widget-card-body">
-          <app-widget-content [widget]="w" [filters]="runtimeFilters" (click)="w.kind === 'table' && $event.stopPropagation()" />
+          <app-widget-content [widget]="w" [filters]="runtimeFilters" [clickableRows]="true"
+                              (rowClick)="onRowClick(w, $event)" (click)="w.kind === 'table' && $event.stopPropagation()" />
         </div>
 
         <ng-container *ngIf="w.options?.showFooter !== false">
@@ -146,7 +163,30 @@
           <lucide-icon name="x" [size]="16"></lucide-icon>
         </button>
       </div>
-      <div class="max-body"><app-widget-content [widget]="w" [filters]="runtimeFilters" /></div>
+      <div class="max-body">
+        <app-widget-content [widget]="w" [filters]="runtimeFilters" [clickableRows]="true" (rowClick)="onRowClick(w, $event)" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Détail d'une ligne -->
+  <div class="data-overlay" *ngIf="detail as d" (click)="closeDetail()">
+    <div class="data-modal narrow" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Détail de l'enregistrement">
+      <div class="data-modal-head">
+        <div>
+          <div class="data-modal-title">Détail de l'enregistrement</div>
+          <div class="data-modal-sub">{{ d.title }}</div>
+        </div>
+        <button class="btn-icon icon-only" (click)="closeDetail()" title="Fermer">
+          <lucide-icon name="x" [size]="16"></lucide-icon>
+        </button>
+      </div>
+      <dl class="detail">
+        <ng-container *ngFor="let c of d.cols; trackBy: trackById">
+          <dt>{{ c.label }}</dt>
+          <dd>{{ formatValue(d.row[c.id], c.type) }}</dd>
+        </ng-container>
+      </dl>
     </div>
   </div>
 
