@@ -123,10 +123,14 @@ export class DashboardEditor {
     private dataService: DashboardDataService
   ) {}
 
+  /** Partagé avec moi en lecture seule */
+  readOnly = false;
+
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     const stored = this.dataService.getDashboard(id);
-    if (!stored) return;
+    this.readOnly = !!stored && !this.dataService.canEdit(id);
+    if (!stored || this.readOnly) return;
     this.config = structuredClone(stored);
     this.color = this.dataService.summaries.find((s) => s.id === id)?.color ?? this.color;
     this.recovered = this.dataService.getDraft(id);

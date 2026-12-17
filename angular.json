@@ -44,6 +44,9 @@
               ],
               "outputHashing": "all"
             },
+            "api": {
+              "define": { "COCKPIT_API": "true" }
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,
@@ -60,6 +63,11 @@
             },
             "development": {
               "buildTarget": "cockpit-ng-frontend:build:development"
+            },
+            "api": {
+              "buildTarget": "cockpit-ng-frontend:build:development,api",
+              "proxyConfig": "proxy.conf.json",
+              "port": 4201
             }
           },
           "defaultConfiguration": "development"

@@ -42,11 +42,11 @@
         {{ 'Kiosque' | t }}
       </button>
 
-      <button class="btn-icon" (click)="onShare()">
+      <button class="btn-icon" *ngIf="isOwner" (click)="onShare()">
         <lucide-icon [img]="ShareIcon" [size]="15"></lucide-icon>
         {{ 'Partager' | t }}
       </button>
-      <button class="btn-primary" (click)="onEdit()">
+      <button class="btn-primary" *ngIf="canEdit" (click)="onEdit()">
         <lucide-icon name="settings" [size]="15"></lucide-icon>
         {{ 'Modifier' | t }}
       </button>

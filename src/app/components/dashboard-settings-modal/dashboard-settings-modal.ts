@@ -37,6 +37,11 @@ export class DashboardSettingsModal {
   private data = inject(DashboardDataService);
   versions = computed(() => this.data.getVersions(this.config().id));
 
+  showTab(id: string) {
+    this.tab.set(id);
+    if (id === 'versions') this.data.loadVersions(this.config().id);
+  }
+
   tab = signal('general');
   /** Copie de travail : rien n'est appliqué avant « Appliquer ». */
   draft = linkedSignal(() => structuredClone(this.config()));

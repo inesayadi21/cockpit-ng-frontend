@@ -9,7 +9,7 @@
 
     <nav>
       @for (t of tabs; track t.id) {
-        <button type="button" [class.active]="tab() === t.id" (click)="tab.set(t.id)">{{ t.label | t }}</button>
+        <button type="button" [class.active]="tab() === t.id" (click)="showTab(t.id)">{{ t.label | t }}</button>
       }
     </nav>
 

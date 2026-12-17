@@ -32,6 +32,9 @@
 .panel-title { padding: 4px 8px; font-size: 11px; font-weight: 600; color: #6b7280; }
 .panel a { display: flex; align-items: center; min-height: 36px; padding: 4px 8px; border-radius: 6px; color: #1a1d21; text-decoration: none; }
 .panel a:hover, .panel a:focus { background: #eff4ff; }
+.panel a.notice { flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; }
+.notice small { color: #6b7280; }
+.notice.unseen span { font-weight: 600; }
 .panel p { margin: 4px 8px; color: #6b7280; }
 .panel ol { margin: 4px 0; padding-inline-start: 24px; line-height: 1.6; }
 @media (pointer: coarse) {

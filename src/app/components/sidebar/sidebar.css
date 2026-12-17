@@ -37,11 +37,14 @@
 .user-name { font-size: 14px; font-weight: 500; }
 .user-role { font-size: 12px; color: #8a9099; }
 .chevron { color: #8a9099; }
+.logout { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 6px; background: none; color: #4a5058; cursor: pointer; }
+.logout:hover { background: #f6f7f9; }
 
 /* Mobile : le menu se réduit à une colonne d'icônes (le texte reste lu par les lecteurs d'écran) */
 @media (max-width: 700px) {
   :host { width: 60px; }
   .brand { padding: 0 14px; }
   .brand > div:last-child, .user-info, .chevron { display: none; }
+  .user-account { flex-direction: column; padding: 8px; }
   .nav-item { justify-content: center; min-height: 44px; padding: 0; gap: 0; font-size: 0; }
 }

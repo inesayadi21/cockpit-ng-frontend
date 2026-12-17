@@ -1,0 +1,18 @@
+<main>
+  <h1>CockpitNG</h1>
+  @if (state() === 'down') {
+    <p role="alert">{{ 'Le serveur ne répond pas. Vérifiez qu\'il est démarré, puis réessayez.' | t }}</p>
+    <button type="button" (click)="retry()">{{ 'Réessayer' | t }}</button>
+  } @else {
+    <form (submit)="submit($event, user.value, password.value)">
+      <label>{{ 'Identifiant' | t }}
+        <input #user name="username" autocomplete="username" autocapitalize="none" required autofocus />
+      </label>
+      <label>{{ 'Mot de passe' | t }}
+        <input #password name="password" type="password" autocomplete="current-password" required />
+      </label>
+      @if (error()) { <p role="alert">{{ error() | t }}</p> }
+      <button type="submit" [disabled]="busy()">{{ busy() ? ('Connexion…' | t) : ('Se connecter' | t) }}</button>
+    </form>
+  }
+</main>

@@ -48,14 +48,22 @@
       }
     </div>
     <div class="help">
-      <button type="button" class="bell" [attr.aria-label]="'Notifications' | t" [attr.aria-expanded]="bell()" (click)="bell.set(!bell())">
+      <button type="button" class="bell" [attr.aria-label]="'Notifications' | t" [attr.aria-expanded]="bell()" (click)="openBell()">
         <lucide-icon [img]="BellIcon" [size]="20"></lucide-icon>
+        @if (unseen()) { <span class="dot"></span> }
       </button>
       @if (bell()) {
         <div class="backdrop" (click)="close()"></div>
         <div class="panel">
           <div class="panel-title">{{ 'Notifications' | t }}</div>
-          <p>{{ 'Aucune notification.' | t }}</p>
+          @for (n of notices(); track n.dashboardId) {
+            <a class="notice" [class.unseen]="!n.seen" [routerLink]="['/dashboard', n.dashboardId]" (click)="close()">
+              <span>{{ '{0} a partagé « {1} » avec vous.' | t: n.owner : n.name }}</span>
+              <small>{{ n.role | t }} · {{ n.at | date: 'dd/MM/yyyy HH:mm' }}</small>
+            </a>
+          } @empty {
+            <p>{{ 'Aucune notification.' | t }}</p>
+          }
         </div>
       }
     </div>
