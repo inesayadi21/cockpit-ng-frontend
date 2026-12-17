@@ -3,22 +3,24 @@ import { NgTemplateOutlet } from '@angular/common';
 import { LucideAngularModule, X, Check, ChevronLeft, ChevronRight, Link2, Sparkles, Plus, Trash2 } from 'lucide-angular';
 import { QueryStore } from '../../services/query-store';
 import { CATALOG, CatalogField } from '../../services/source-catalog';
-import { displayTable, resultTable } from '../../services/query-engine';
+import { displayTable, evaluateFormula, resultTable } from '../../services/query-engine';
 import { Aggregation, DataQuery, FilterOperator, QueryJoin, QueryTransformation } from '../../models/query';
 
 interface Field extends CatalogField { id: string; source: string; }
 interface Relation { left: string; right: string; join: string; }
-interface Criterion { field: string; op: string; value: string; }
+interface Criterion { field: string; op: string; value: string; logical: 'AND' | 'OR'; }
 interface Transform {
   type: string;
   field: string;
+  /** Nouveau nom, facteur, texte cherché, format ou formule selon le type */
   param: string;
-  /** Transformation que l'assistant ne sait pas éditer (formule, format) : conservée telle quelle. */
-  kept?: QueryTransformation;
+  /** Nom de la colonne calculée (formule seulement) */
+  name?: string;
 }
 
 const OPERATORS: Record<string, FilterOperator> = {
   'égal à': 'eq', 'différent de': 'neq', 'contient': 'contains', 'supérieur à': 'gt', 'inférieur à': 'lt',
+  'dans la liste': 'in',
 };
 const JOINS: Record<string, QueryJoin['type']> = { Interne: 'inner', Gauche: 'left', Droite: 'right', Complète: 'full' };
 
@@ -35,16 +37,12 @@ const wizardId = (id: string) => {
 const labelFor = <T>(labels: Record<string, T>, value: T) =>
   Object.keys(labels).find((label) => labels[label] === value) ?? Object.keys(labels)[0];
 
-const FORMATS = { year: 'année', quarter: 'trimestre', month: 'mois', round: 'arrondi' };
-
-/** Champs dont dépend une transformation, y compris ceux cités dans sa formule. */
-const fieldsUsed = (t: QueryTransformation) => {
-  const cited = CATALOG.flatMap((c) => c.fields)
-    .map((f) => f.key)
-    .filter((id) => new RegExp(`(?<![\\w-])${id}(?![\\w-])`).test(t.formula ?? ''));
-  return [...new Set([...(t.fieldId ? [t.fieldId] : []), ...cited])]
-    .sort((a, b) => b.length - a.length); // « f-client-id » avant « f-client »
-};
+const FORMATS: { id: NonNullable<QueryTransformation['format']>; label: string; date: boolean }[] = [
+  { id: 'year', label: 'Année', date: true },
+  { id: 'quarter', label: 'Trimestre', date: true },
+  { id: 'month', label: 'Mois', date: true },
+  { id: 'round', label: 'Arrondi à l’unité', date: false },
+];
 
 @Component({
   selector: 'app-query-wizard',
@@ -74,7 +72,7 @@ export class QueryWizard implements OnInit {
     'Transformations', 'Regroupement', 'Tri', 'Valider'];
   readonly operators = Object.keys(OPERATORS);
   readonly joins = Object.keys(JOINS);
-  readonly transformTypes = ['Renommage', 'Calcul (× valeur)', 'Majuscules', 'Filtre post-jointure'];
+  readonly transformTypes = ['Renommage', 'Calcul (× valeur)', 'Formule', 'Format', 'Majuscules', 'Filtre post-jointure'];
   readonly aggOptions = [
     { v: 'none', l: 'Aucune (somme par défaut visuelle)' },
     { v: 'sum', l: 'Somme' }, { v: 'avg', l: 'Moyenne' }, { v: 'min', l: 'Minimum' },
@@ -154,6 +152,7 @@ export class QueryWizard implements OnInit {
       list.push(`une relation pour ${this.unlinkedSources().join(', ')} (étape 3)`);
     }
     if (!this.selectedFields().length) list.push('au moins un champ (étape 4)');
+    if (this.transforms().some((t) => this.formulaError(t))) list.push('une formule correcte (étape 6)');
     return list;
   });
 
@@ -189,9 +188,8 @@ export class QueryWizard implements OnInit {
     const ok = (id: string) => next.some((s) => id.startsWith(s + '.'));
     this.selectedFields.update((l) => l.filter(ok));
     this.filters.update((l) => l.filter((f) => ok(f.field)));
-    const usable = this.allFields().map((f) => f.key);
     this.transforms.update((l) =>
-      l.filter((t) => (t.kept ? fieldsUsed(t.kept).every((id) => usable.includes(id)) : ok(t.field))),
+      l.filter((t) => (t.type === 'Formule' ? this.compileFormula(t.param) !== null : ok(t.field))),
     );
     this.groupBy.update((l) => l.filter(ok));
     this.relations.update((l) => l.filter((r) => ok(r.left) && ok(r.right)));
@@ -229,7 +227,7 @@ export class QueryWizard implements OnInit {
 
   // ---- Filtres ----
   addFilter(): void {
-    this.filters.update((l) => [...l, { field: this.allFields()[0]?.id ?? '', op: this.operators[0], value: '' }]);
+    this.filters.update((l) => [...l, { field: this.allFields()[0]?.id ?? '', op: this.operators[0], value: '', logical: 'AND' }]);
   }
   setFilter(i: number, key: keyof Criterion, v: string): void {
     this.filters.update((l) => l.map((c, k) => (k === i ? { ...c, [key]: v } : c)));
@@ -243,7 +241,16 @@ export class QueryWizard implements OnInit {
     this.transforms.update((l) => [...l, { type: this.transformTypes[0], field: this.chosenFields()[0]?.id ?? '', param: '' }]);
   }
   setTransform(i: number, key: keyof Transform, v: string): void {
-    this.transforms.update((l) => l.map((t, k) => (k === i ? { ...t, [key]: v } : t)));
+    this.transforms.update((l) =>
+      l.map((t, k) => {
+        if (k !== i) return t;
+        const next = { ...t, [key]: v };
+        // Le paramètre n'a pas le même sens d'un type à l'autre
+        if (key === 'type') next.param = '';
+        if (next.type === 'Format' && key !== 'param') next.param = this.formatsFor(next.field)[0]?.id ?? '';
+        return next;
+      }),
+    );
   }
   removeTransform(i: number): void {
     this.transforms.update((l) => l.filter((_, k) => k !== i));
@@ -278,15 +285,62 @@ export class QueryWizard implements OnInit {
     return this.allFields().find((f) => f.id === id)?.label ?? id;
   }
 
-  /** Description lisible d'une transformation conservée. */
-  keptLabel(t: QueryTransformation): string {
-    const label = (id: string) => this.labelOf(wizardId(id));
-    if (t.type === 'calculated') {
-      const formula = fieldsUsed(t).reduce((text, id) => text.replaceAll(id, label(id)), t.formula ?? '');
-      return `${t.outputLabel} = ${formula}`;
+  // ---- Formules ----
+  // À l'écran : « [Montant TTC] - [Montant payé] ». Dans la requête : « f-montant - p-montant ».
+
+  /** Nom d'un champ dans une formule ; précédé de sa source si deux champs portent le même nom. */
+  formulaName(f: Field): string {
+    const twins = this.allFields().filter((x) => x.label === f.label).length;
+    return twins > 1 ? `[${f.source} · ${f.label}]` : `[${f.label}]`;
+  }
+
+  insertInFormula(i: number, name: string): void {
+    if (!name) return;
+    const formula = this.transforms()[i].param.trimEnd();
+    this.setTransform(i, 'param', formula ? `${formula} ${name}` : name);
+  }
+
+  /** Formule pour le moteur ; null si elle est incomplète ou cite un champ inconnu. */
+  private compileFormula(text: string): string | null {
+    const fields = this.allFields();
+    let unknown = false;
+    const formula = text
+      .replace(/\[([^\]]*)\]/g, (_, name: string) => {
+        const found =
+          fields.find((f) => this.formulaName(f) === `[${name}]`) ??
+          fields.find((f) => `${f.source} · ${f.label}` === name);
+        if (!found) unknown = true;
+        return found?.key ?? '';
+      })
+      .replace(/(\d),(\d)/g, '$1.$2') // « 1,19 » → « 1.19 »
+      .trim();
+    if (unknown) return null;
+    // Essai avec des valeurs toutes différentes, pour ne pas prendre « a / (a - b) » pour une erreur
+    const sample = Object.fromEntries(fields.map((f, i) => [f.key, 3 + i * 1.7]));
+    const cited = formula.match(/[A-Za-z][\w-]*/g) ?? [];
+    if (cited.some((id) => !(id in sample))) return null;
+    return evaluateFormula(formula, sample) === null ? null : formula;
+  }
+
+  formulaError(t: Transform): string {
+    if (t.type !== 'Formule') return '';
+    if (!t.param.trim()) return 'Écrivez un calcul, ou choisissez un champ dans « Insérer un champ ».';
+    if (this.compileFormula(t.param) === null) {
+      return 'Calcul incorrect. Exemple : [Montant TTC] - [Montant payé]';
     }
-    const format = t.format ? ` → ${FORMATS[t.format]}` : '';
-    return label(t.fieldId ?? '') + format;
+    return t.name?.trim() ? '' : 'Donnez un nom à la colonne calculée.';
+  }
+
+  private displayFormula(formula: string): string {
+    return formula.replace(/[A-Za-z][\w-]*/g, (id) => {
+      const field = this.allFields().find((f) => f.key === id);
+      return field ? this.formulaName(field) : id;
+    });
+  }
+
+  formatsFor(id: string) {
+    const type = this.allFields().find((f) => f.id === id)?.type;
+    return FORMATS.filter((f) => (f.date ? type === 'date' : type === 'number'));
   }
 
   // ---- Chargement d'une requête existante (inverse de buildQuery) ----
@@ -308,6 +362,7 @@ export class QueryWizard implements OnInit {
         field: wizardId(c.fieldId),
         op: labelFor(OPERATORS, c.operator),
         value: c.value,
+        logical: c.logical,
       })),
     );
     this.transforms.set(q.transformations.map((t) => this.loadTransform(t)));
@@ -323,9 +378,7 @@ export class QueryWizard implements OnInit {
     const field = t.fieldId ? wizardId(t.fieldId) : '';
     if (t.type === 'rename') return { type: 'Renommage', field, param: t.outputLabel ?? '' };
     if (t.type === 'uppercase') return { type: 'Majuscules', field, param: '' };
-    if (t.type === 'filterRows' && t.operator === 'contains') {
-      return { type: 'Filtre post-jointure', field, param: t.value ?? '' };
-    }
+    if (t.type === 'filterRows') return { type: 'Filtre post-jointure', field, param: t.value ?? '' };
     // Un calcul créé par l'assistant porte un champ et s'écrit « champ * nombre »
     const factor = t.outputLabel?.split(' × ').pop();
     if (t.type === 'calculated' && t.fieldId && factor) {
@@ -333,7 +386,10 @@ export class QueryWizard implements OnInit {
         return { type: 'Calcul (× valeur)', field, param: factor };
       }
     }
-    return { type: t.type === 'calculated' ? 'Formule' : 'Format', field, param: '', kept: t };
+    if (t.type === 'calculated') {
+      return { type: 'Formule', field, param: this.displayFormula(t.formula ?? ''), name: t.outputLabel };
+    }
+    return { type: 'Format', field, param: t.format ?? '' };
   }
 
   // ---- Construction de la requête ----
@@ -370,7 +426,7 @@ export class QueryWizard implements OnInit {
           fieldId: fieldId(c.field),
           operator: OPERATORS[c.op],
           value: c.value.trim(),
-          logical: 'AND' as const,
+          logical: c.logical,
         })),
       transformations: this.transforms().flatMap((t, i) => this.buildTransform(t, i)),
       groupByFieldIds: this.groupBy().map(fieldId),
@@ -384,11 +440,20 @@ export class QueryWizard implements OnInit {
   }
 
   private buildTransform(t: Transform, i: number): QueryTransformation[] {
-    if (t.kept) return [{ ...t.kept, id: `transform-${i}` }];
     const param = t.param.trim();
     const base = { id: `transform-${i}`, fieldId: fieldId(t.field) };
+    if (t.type === 'Formule') {
+      const formula = this.compileFormula(t.param);
+      return formula && t.name?.trim()
+        ? [{ id: base.id, type: 'calculated', outputLabel: t.name.trim(), formula }]
+        : [];
+    }
     if (!t.field) return [];
     switch (t.type) {
+      case 'Format': {
+        const format = this.formatsFor(t.field).find((f) => f.id === param)?.id;
+        return format ? [{ ...base, type: 'format', format }] : [];
+      }
       case 'Renommage':
         return param ? [{ ...base, type: 'rename', outputLabel: param }] : [];
       case 'Calcul (× valeur)': {

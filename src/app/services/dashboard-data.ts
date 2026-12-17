@@ -366,6 +366,7 @@ export class DashboardDataService {
   }
 
   deleteDashboard(id: string): void {
+    this.clearDraft(id);
     delete this.dashboards[id];
     this.metas = this.metas.filter((m) => m.id !== id);
     this.commit();
@@ -396,7 +397,41 @@ export class DashboardDataService {
   }
 
   /** Enregistre le travail de l'éditeur (nom, statut, widgets, filtres, réglages). */
+  // ---------- Sauvegarde automatique ----------
+  // Rangée à part : un tableau publié ne doit pas changer pour ses lecteurs tant que
+  // l'auteur n'a pas cliqué sur « Enregistrer ».
+
+  saveDraft(config: DashboardConfig): Date | null {
+    const savedAt = new Date();
+    try {
+      localStorage.setItem(this.draftKey(config.id), JSON.stringify({ savedAt, config }));
+      return savedAt;
+    } catch {
+      return null; // stockage plein ou indisponible
+    }
+  }
+
+  /** Travail non enregistré. Enregistrer efface le brouillon : s'il existe, il est plus récent. */
+  getDraft(id: string): { savedAt: Date; config: DashboardConfig } | null {
+    try {
+      const draft = JSON.parse(localStorage.getItem(this.draftKey(id)) ?? 'null');
+      if (!Array.isArray(draft?.config?.widgets)) return null;
+      return { savedAt: new Date(draft.savedAt), config: draft.config };
+    } catch {
+      return null;
+    }
+  }
+
+  clearDraft(id: string): void {
+    localStorage.removeItem(this.draftKey(id));
+  }
+
+  private draftKey(id: string): string {
+    return 'cockpitng.draft.v1.' + id;
+  }
+
   saveDashboard(config: DashboardConfig): void {
+    this.clearDraft(config.id);
     if (!this.dashboards[config.id]) return;
     this.dashboards[config.id] = structuredClone(config);
     const m = this.metas.find((x) => x.id === config.id);

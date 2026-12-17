@@ -22,6 +22,13 @@ describe('Moteur de requêtes', () => {
     expect(chartPoints(demo('q-ca-mensuel'), [filter]).map((p) => p.label)).toEqual(['Mai', 'Juin']);
   });
 
+  it('compare les dates et les nombres écrits à la française', () => {
+    const after = { fieldId: 'f-date', operator: 'gt' as const, value: '2026-05-31' };
+    expect(chartPoints(demo('q-ca-mensuel'), [after]).map((p) => p.label)).toEqual(['Juin', 'Juil']);
+    const above = { fieldId: 'f-montant', operator: 'gt' as const, value: '200 000,50' };
+    expect(chartPoints(demo('q-ca-mensuel'), [above]).map((p) => p.label)).toEqual(['Mar', 'Mai', 'Juin']);
+  });
+
   it('ignore un filtre portant sur un champ absent de la requête', () => {
     const filter = { fieldId: 'f-statut', operator: 'eq' as const, value: 'Annulée' };
     expect(chartPoints(demo('q-encours'), [filter]).length).toBe(5);

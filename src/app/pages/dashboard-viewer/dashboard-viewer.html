@@ -114,7 +114,7 @@
             <button type="button" title="Voir les données" [disabled]="!canShowData(w)" (click)="openData(w)">
               <lucide-icon name="table" [size]="14"></lucide-icon>
             </button>
-            <button type="button" title="Exporter en CSV" [disabled]="!canExport(w)" (click)="exportCsv(w)">
+            <button type="button" title="Exporter vers Excel" [disabled]="!canExport(w)" (click)="exportExcel(w)">
               <lucide-icon name="download" [size]="14"></lucide-icon>
             </button>
             <button type="button" title="Agrandir" (click)="maxWidget = w">
@@ -159,9 +159,10 @@
           <div class="data-modal-sub">{{ sourceLabel(dataWidget)?.name }}</div>
         </div>
         <div class="data-modal-actions">
-          <button class="btn-icon" *ngIf="canExport(dataWidget)" (click)="exportCsv(dataWidget)">
+          <button class="btn-icon" *ngIf="canExport(dataWidget)" (click)="exportCsv(dataWidget)">CSV</button>
+          <button class="btn-icon" *ngIf="canExport(dataWidget)" (click)="exportExcel(dataWidget)">
             <lucide-icon name="download" [size]="15"></lucide-icon>
-            Exporter CSV
+            Exporter vers Excel
           </button>
           <button class="btn-icon icon-only" (click)="closeData()" title="Fermer">
             <lucide-icon name="x" [size]="16"></lucide-icon>

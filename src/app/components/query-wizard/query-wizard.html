@@ -149,13 +149,19 @@
             }
             @for (c of filters(); track $index; let i = $index) {
               <div class="row">
+                @if (i > 0) {
+                  <select class="input logical" aria-label="Lien avec le critère précédent" (change)="setFilter(i, 'logical', $any($event.target).value)">
+                    <option value="AND" [selected]="c.logical === 'AND'">ET</option>
+                    <option value="OR" [selected]="c.logical === 'OR'">OU</option>
+                  </select>
+                }
                 <select class="input" (change)="setFilter(i, 'field', $any($event.target).value)">
                   @for (f of allFields(); track f.id) { <option [value]="f.id" [selected]="f.id === c.field">{{ f.source }} · {{ f.label }}</option> }
                 </select>
                 <select class="input narrow" (change)="setFilter(i, 'op', $any($event.target).value)">
                   @for (o of operators; track o) { <option [selected]="o === c.op">{{ o }}</option> }
                 </select>
-                <input class="input" type="text" placeholder="Valeur" [value]="c.value"
+                <input class="input" type="text" [placeholder]="c.op === 'dans la liste' ? 'Validée, En attente' : 'Valeur'" [value]="c.value"
                        (input)="setFilter(i, 'value', $any($event.target).value)" />
                 <button type="button" class="icon-btn danger" aria-label="Supprimer" (click)="removeFilter(i)">
                   <lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon>
@@ -184,22 +190,41 @@
             }
             @for (t of transforms(); track $index; let i = $index) {
               <div class="row">
-                @if (t.kept; as kept) {
-                  <span class="kept"><strong>{{ t.type }}</strong> {{ keptLabel(kept) }}</span>
-                } @else {
                 <select class="input narrow" (change)="setTransform(i, 'type', $any($event.target).value)">
                   @for (ty of transformTypes; track ty) { <option [selected]="ty === t.type">{{ ty }}</option> }
                 </select>
-                <select class="input" (change)="setTransform(i, 'field', $any($event.target).value)">
-                  @for (f of chosenFields(); track f.id) { <option [value]="f.id" [selected]="f.id === t.field">{{ f.source }} · {{ f.label }}</option> }
-                </select>
-                <input class="input" type="text" [placeholder]="paramHint(t.type)" [value]="t.param"
-                       [disabled]="t.type === 'Majuscules'" (input)="setTransform(i, 'param', $any($event.target).value)" />
+                @if (t.type === 'Formule') {
+                  <input class="input narrow" type="text" placeholder="Nom de la colonne" aria-label="Nom de la colonne" [value]="t.name ?? ''"
+                         (input)="setTransform(i, 'name', $any($event.target).value)" />
+                  <input class="input formula" type="text" placeholder="[Montant TTC] - [Montant payé]" aria-label="Calcul" [value]="t.param"
+                         (input)="setTransform(i, 'param', $any($event.target).value)" />
+                  <select #insert class="input narrow" aria-label="Insérer un champ"
+                          (change)="insertInFormula(i, insert.value); insert.value = ''">
+                    <option value="">Insérer un champ…</option>
+                    @for (f of allFields(); track f.id) {
+                      @if (f.type === 'number') { <option [value]="formulaName(f)">{{ f.source }} · {{ f.label }}</option> }
+                    }
+                  </select>
+                } @else {
+                  <select class="input" aria-label="Champ" (change)="setTransform(i, 'field', $any($event.target).value)">
+                    @for (f of chosenFields(); track f.id) { <option [value]="f.id" [selected]="f.id === t.field">{{ f.source }} · {{ f.label }}</option> }
+                  </select>
+                  @if (t.type === 'Format') {
+                    <select class="input" aria-label="Format" [disabled]="!formatsFor(t.field).length"
+                            (change)="setTransform(i, 'param', $any($event.target).value)">
+                      @for (f of formatsFor(t.field); track f.id) { <option [value]="f.id" [selected]="f.id === t.param">{{ f.label }}</option> }
+                      @empty { <option value="">Choisissez une date ou un nombre</option> }
+                    </select>
+                  } @else {
+                    <input class="input" type="text" [placeholder]="paramHint(t.type)" [value]="t.param"
+                           [disabled]="t.type === 'Majuscules'" (input)="setTransform(i, 'param', $any($event.target).value)" />
+                  }
                 }
                 <button type="button" class="icon-btn danger" aria-label="Supprimer" (click)="removeTransform(i)">
                   <lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon>
                 </button>
               </div>
+              @if (formulaError(t); as error) { <p class="formula-error">{{ error }}</p> }
             }
             <div class="label spaced">Aperçu transformé</div>
             <ng-container [ngTemplateOutlet]="preview"

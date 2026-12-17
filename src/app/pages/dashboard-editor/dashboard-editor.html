@@ -15,7 +15,9 @@
     <input class="dashboard-title" aria-label="Nom du tableau de bord"
            [ngModel]="cfg.name" (ngModelChange)="patchConfig({ name: $event })" />
     <span class="badge" [class.published]="cfg.status === 'Publié'">{{ cfg.status }}</span>
-    <span class="unsaved" *ngIf="dirty">Modifications non enregistrées</span>
+    <span class="unsaved" *ngIf="dirty">
+      Modifications non enregistrées<ng-container *ngIf="draftSavedAt"> · brouillon gardé à {{ draftSavedAt | date: 'HH:mm' }}</ng-container>
+    </span>
 
     <div class="topbar-actions">
       <button class="btn-icon" (click)="showSettings = true">
@@ -37,7 +39,13 @@
     </div>
   </div>
 
-  <div class="editor-body">
+  <div class="recovered" role="status" *ngIf="recovered as r">
+    <span>Des modifications non enregistrées du {{ r.savedAt | date: 'dd/MM' }} à {{ r.savedAt | date: 'HH:mm' }} ont été retrouvées.</span>
+    <button class="btn-primary" (click)="resumeDraft()">Reprendre</button>
+    <button class="btn-secondary" (click)="ignoreDraft()">Ignorer</button>
+  </div>
+
+  <div class="editor-body" [class.dragging]="catalogDrag?.active">
     <div class="widget-catalog">
       <h3>CATALOGUE DE WIDGETS</h3>
       <input
@@ -50,6 +58,7 @@
         type="button"
         class="widget-item"
         *ngFor="let w of filteredWidgetTypes"
+        (mousedown)="startCatalogDrag($event, w)"
         (click)="addWidgetFromCatalog(w)">
         <span class="widget-icon-wrap">
           <lucide-icon [name]="w.icon" [size]="18" color="#2563eb"></lucide-icon>
@@ -65,18 +74,19 @@
     <div class="canvas-area">
       <div class="canvas-header">
         <strong>Canvas de composition</strong>
-        <p>Glissez la poignée d'un widget, puis utilisez ses bords ou son coin pour le redimensionner.</p>
+        <p>Glissez un widget depuis le catalogue, déplacez-le par sa poignée, redimensionnez-le par ses bords.</p>
         <span class="canvas-info">{{ cfg.columns }} colonnes · {{ cfg.widgets.length }} widget{{ cfg.widgets.length > 1 ? 's' : '' }}</span>
       </div>
 
       <div class="canvas-grid" #canvasGrid [style.--columns]="cfg.columns" [style.gap.px]="gap">
         <p class="grid-empty" *ngIf="!cfg.widgets.length">
-          Grille vide : cliquez sur un widget du catalogue pour l'ajouter.
+          Grille vide : cliquez sur un widget du catalogue, ou glissez-le ici.
         </p>
         <div
           class="canvas-widget"
           *ngFor="let w of cfg.widgets; trackBy: trackById"
           [class.selected]="selectedId === w.id"
+          [class.dropping]="catalogDrag?.widget?.id === w.id"
           [style.grid-column]="w.col + ' / span ' + w.width"
           [style.grid-row]="w.row + ' / span ' + w.height"
           (click)="selectedId = w.id">
@@ -272,6 +282,12 @@
     </div>
   </div>
 </div>
+
+@if (catalogDrag; as drag) {
+  @if (drag.active && !drag.inside) {
+    <div class="drag-ghost" [style.left.px]="drag.x + 12" [style.top.px]="drag.y + 12">{{ drag.widget.title }}</div>
+  }
+}
 
 @if (showSettings && config) {
   <app-dashboard-settings-modal [config]="config" (closed)="showSettings = false" (saved)="onSettingsSaved($event)" />

@@ -88,6 +88,15 @@ function between(left: Cell, range: string): boolean {
   return (minRaw === '' || n >= Number(minRaw)) && (maxRaw === '' || n <= Number(maxRaw));
 }
 
+/** « 1 500,5 » → 1500.5 ; « 2026-03-01 » → date comparable. NaN si ce n'est ni l'un ni l'autre. */
+function numberOrDate(value: Cell): number {
+  if (typeof value === 'number') return value;
+  const text = String(value ?? '').replace(/\s/g, '').replace(',', '.');
+  if (!text) return NaN;
+  const number = Number(text);
+  return Number.isNaN(number) ? (dateValue(text) ?? NaN) : number;
+}
+
 function matches(left: Cell, operator: FilterOperator, rawValue: string): boolean {
   const text = String(left ?? '').toLowerCase();
   const value = rawValue.trim().toLowerCase();
@@ -97,9 +106,9 @@ function matches(left: Cell, operator: FilterOperator, rawValue: string): boolea
     case 'neq':
       return text !== value;
     case 'gt':
-      return Number(left) > Number(value);
+      return numberOrDate(left) > numberOrDate(value);
     case 'lt':
-      return Number(left) < Number(value);
+      return numberOrDate(left) < numberOrDate(value);
     case 'contains':
       return text.includes(value);
     case 'in':

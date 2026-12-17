@@ -10,7 +10,7 @@ import {
   WidgetKind,
   WidgetOptions,
 } from '../../services/dashboard-data';
-import { findFreePlace, resolveCollisions } from '../../services/dashboard-layout';
+import { clampBox, findFreePlace, resolveCollisions } from '../../services/dashboard-layout';
 import { queryFields, sourceSummary } from '../../services/query-engine';
 import { QueryStore } from '../../services/query-store';
 import { DataField, FilterOperator, RuntimeFilter } from '../../models/query';
@@ -47,6 +47,13 @@ export class DashboardEditor {
   showSettings = false;
   justSaved = false;
   dirty = false;
+
+  /** Travail retrouvé à l'ouverture, en attente du choix de l'utilisateur */
+  recovered: { savedAt: Date; config: DashboardConfig } | null = null;
+  /** Heure de la dernière sauvegarde automatique */
+  draftSavedAt: Date | null = null;
+  private draftTimer?: ReturnType<typeof setTimeout>;
+  private readonly DRAFT_DELAY = 2000;
 
   readonly ROW_HEIGHT = 40;
   readonly colors = CHART_COLORS;
@@ -112,18 +119,67 @@ export class DashboardEditor {
     if (!stored) return;
     this.config = structuredClone(stored);
     this.color = this.dataService.summaries.find((s) => s.id === id)?.color ?? this.color;
+    this.recovered = this.dataService.getDraft(id);
+  }
+
+  ngOnDestroy() {
+    // Bouton « précédent » du navigateur : on n'a pas pu poser la question, on garde le travail
+    this.flushDraft();
+  }
+
+  // ---------- Sauvegarde automatique ----------
+
+  private scheduleDraft() {
+    clearTimeout(this.draftTimer);
+    this.draftTimer = setTimeout(() => {
+      // Pas pendant un déplacement : on attend que le widget soit posé
+      if (this.dragMode || this.catalogDrag) return this.scheduleDraft();
+      this.flushDraft();
+      this.cdr.markForCheck();
+    }, this.DRAFT_DELAY);
+  }
+
+  private flushDraft() {
+    clearTimeout(this.draftTimer);
+    if (this.dirty && this.config) this.draftSavedAt = this.dataService.saveDraft(this.config);
+  }
+
+  private forgetDraft() {
+    clearTimeout(this.draftTimer);
+    this.dirty = false;
+    this.draftSavedAt = null;
+    this.recovered = null;
+    if (this.config) this.dataService.clearDraft(this.config.id);
+  }
+
+  resumeDraft() {
+    if (!this.recovered) return;
+    this.config = this.recovered.config;
+    this.draftSavedAt = this.recovered.savedAt;
+    this.recovered = null;
+    this.selectedId = null;
+    this.dirty = true;
+  }
+
+  ignoreDraft() {
+    this.recovered = null;
+    if (this.config) this.dataService.clearDraft(this.config.id);
   }
 
   // ---------- Barre du haut ----------
 
   goBack() {
-    if (this.dirty && !confirm('Quitter sans enregistrer vos modifications ?')) return;
+    if (this.dirty) {
+      if (!confirm('Quitter sans enregistrer vos modifications ?')) return;
+      this.forgetDraft();
+    }
     this.router.navigate(['/']);
   }
 
   /** Le navigateur demande confirmation si on ferme l'onglet avec du travail non enregistré. */
   @HostListener('window:beforeunload', ['$event'])
   onBeforeUnload(event: BeforeUnloadEvent) {
+    this.flushDraft();
     if (this.dirty) event.preventDefault();
   }
 
@@ -135,7 +191,7 @@ export class DashboardEditor {
       status: status ?? this.config.status,
     };
     this.dataService.saveDashboard(this.config);
-    this.dirty = false;
+    this.forgetDraft();
     this.justSaved = true;
     setTimeout(() => {
       this.justSaved = false;
@@ -162,6 +218,8 @@ export class DashboardEditor {
     if (!this.config) return;
     this.config = { ...this.config, ...patch };
     this.dirty = true;
+    this.recovered = null; // l'utilisateur est reparti de la version enregistrée
+    this.scheduleDraft();
   }
 
   // ---------- Widgets ----------
@@ -172,23 +230,24 @@ export class DashboardEditor {
     return this.widgetTypes.filter((w) => w.name.toLowerCase().includes(q));
   }
 
+  private newWidget(wt: WidgetType): DashboardWidget {
+    return {
+      id: 'w-' + crypto.randomUUID(),
+      kind: wt.kind,
+      title: wt.name,
+      col: 1,
+      row: 1,
+      width: wt.width,
+      height: wt.height,
+      ...(wt.kind === 'kpi' && { kpiFormat: 'amount' as const }),
+    };
+  }
+
+  /** Clic (ou touche Entrée) : le widget se place dans la première case libre. */
   addWidgetFromCatalog(wt: WidgetType) {
-    if (!this.config) return;
+    if (!this.config || this.ignoreClick) return;
     const { widgets, columns } = this.config;
-    const widget = findFreePlace<DashboardWidget>(
-      {
-        id: 'w-' + crypto.randomUUID(),
-        kind: wt.kind,
-        title: wt.name,
-        col: 1,
-        row: 1,
-        width: wt.width,
-        height: wt.height,
-        ...(wt.kind === 'kpi' && { kpiFormat: 'amount' as const }),
-      },
-      widgets,
-      columns,
-    );
+    const widget = findFreePlace(this.newWidget(wt), widgets, columns);
     this.patchConfig({ widgets: [...widgets, widget] });
     this.selectedId = widget.id;
   }
@@ -254,6 +313,82 @@ export class DashboardEditor {
     return this.dataService.summaries.filter((d) => d.id !== this.config?.id && !d.archived);
   }
 
+  // ---------- Glisser depuis le catalogue ----------
+
+  /** Geste en cours ; `active` devient vrai quand la souris a vraiment bougé (sinon c'est un clic). */
+  catalogDrag: {
+    widget: DashboardWidget;
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+    active: boolean;
+    inside: boolean;
+    before: DashboardConfig;
+  } | null = null;
+  private ignoreClick = false;
+
+  startCatalogDrag(event: MouseEvent, wt: WidgetType) {
+    if (event.button !== 0 || !this.config) return;
+    const { clientX: x, clientY: y } = event;
+    this.catalogDrag = {
+      widget: this.newWidget(wt), startX: x, startY: y, x, y,
+      active: false, inside: false, before: this.config,
+    };
+  }
+
+  private moveCatalogDrag(event: MouseEvent) {
+    const drag = this.catalogDrag!;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    drag.active ||= Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > 5;
+    if (!drag.active) return;
+
+    const grid = this.canvasGridRef.nativeElement;
+    const area = grid.parentElement!.getBoundingClientRect();
+    const inside =
+      drag.x > area.left && drag.x < area.right && drag.y > area.top && drag.y < area.bottom;
+    if (!inside) {
+      if (drag.inside) this.config = drag.before;
+      drag.inside = false;
+      return;
+    }
+
+    const { columns, widgets } = drag.before;
+    const rect = grid.getBoundingClientRect();
+    const next = clampBox(
+      {
+        ...drag.widget,
+        col: Math.floor((drag.x - rect.left) / (rect.width / columns)) + 1,
+        row: Math.max(1, Math.floor((drag.y - rect.top) / (this.ROW_HEIGHT + this.gap)) + 1),
+      },
+      columns,
+    );
+    if (drag.inside && next.col === drag.widget.col && next.row === drag.widget.row) return;
+    drag.inside = true;
+    drag.widget = next;
+    this.config = { ...drag.before, widgets: resolveCollisions([...widgets, next], columns, next.id) };
+  }
+
+  private endCatalogDrag() {
+    const drag = this.catalogDrag!;
+    this.catalogDrag = null;
+    if (!drag.active) return; // simple clic : addWidgetFromCatalog s'en charge
+    // Le navigateur peut envoyer un « clic » juste après le relâchement
+    this.ignoreClick = true;
+    setTimeout(() => (this.ignoreClick = false));
+    if (!drag.inside) return;
+    this.patchConfig({});
+    this.selectedId = drag.widget.id;
+  }
+
+  @HostListener('window:keydown.escape')
+  cancelCatalogDrag() {
+    if (!this.catalogDrag) return;
+    this.config = this.catalogDrag.before;
+    this.catalogDrag = null;
+  }
+
   // ---------- Déplacement et redimensionnement ----------
 
   startDrag(event: MouseEvent, w: DashboardWidget) {
@@ -281,6 +416,7 @@ export class DashboardEditor {
 
   @HostListener('window:mousemove', ['$event'])
   onMouseMove(event: MouseEvent) {
+    if (this.catalogDrag) return this.moveCatalogDrag(event);
     const start = this.dragWidget;
     if (!this.dragMode || !start || !this.config || !this.canvasGridRef) return;
 
@@ -314,6 +450,7 @@ export class DashboardEditor {
 
   @HostListener('window:mouseup')
   onMouseUp() {
+    if (this.catalogDrag) this.endCatalogDrag();
     this.dragMode = null;
     this.dragWidget = null;
   }

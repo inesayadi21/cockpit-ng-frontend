@@ -71,6 +71,9 @@ demo-data.ts  →  query-engine.ts  →  widget-content  →  visionneuse / édi
 - `services/query-engine.ts` : fonctions pures, sans Angular. Toute règle de calcul est ici.
 - `services/dashboard-filters.ts` : traduit les filtres de l'écran pour le moteur.
 - `services/dashboard-layout.ts` : placement sur la grille et résolution des collisions.
+- `services/xlsx.ts` : fabrique les fichiers Excel, sans bibliothèque (un .xlsx est un ZIP de fichiers XML).
+- Sauvegarde automatique : l'éditeur range le travail en cours dans un **brouillon à part**
+  (`cockpitng.draft.v1.<id>`) ; la version publiée ne change qu'au clic sur « Enregistrer ».
 - `components/widget-content` : seul endroit où l'on dessine un widget.
 
 ### Pièges connus

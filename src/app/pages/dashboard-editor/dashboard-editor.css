@@ -577,3 +577,8 @@ input.dashboard-title:hover, input.dashboard-title:focus { border-color: #d1d5db
 .not-found { padding: 48px 16px; text-align: center; font-size: 13px; color: #6b7280; }
 .not-found .btn-primary { margin: 0 auto; }
 .widget-card-footer span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.recovered { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #eff4ff; border-bottom: 1px solid #bfdbfe; font-size: 12px; color: #1e3a8a; }
+.widget-item { cursor: grab; }
+.dragging, .dragging * { cursor: grabbing !important; user-select: none; }
+.canvas-widget.dropping { outline: 2px dashed #2563eb; outline-offset: -2px; opacity: 0.8; }
+.drag-ghost { position: fixed; z-index: 200; pointer-events: none; padding: 6px 12px; border-radius: 6px; background: #2563eb; color: white; font-size: 12px; box-shadow: 0 4px 12px rgba(16, 24, 40, 0.25); }

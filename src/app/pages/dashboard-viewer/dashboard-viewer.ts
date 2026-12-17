@@ -8,6 +8,7 @@ import {
 } from '../../services/dashboard-data';
 import { filterText, isActive, toRuntimeFilters, widgetFilters } from '../../services/dashboard-filters';
 import { displayTable, formatValue, queryFields, sourceSummary, Table } from '../../services/query-engine';
+import { buildXlsx } from '../../services/xlsx';
 import { QueryStore } from '../../services/query-store';
 import { RuntimeFilter } from '../../models/query';
 import { ShareModal } from '../../components/share-modal/share-modal';
@@ -337,12 +338,26 @@ export class DashboardViewer implements OnInit, OnDestroy {
       ),
     ].map((r) => r.join(';'));
     // BOM + séparateur ";" : s'ouvre correctement dans Excel en français
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    this.download(w, 'csv', ['\uFEFF' + lines.join('\r\n')], 'text/csv;charset=utf-8;');
+  }
+
+  exportExcel(w: DashboardWidget) {
+    const table = this.getRawData(w);
+    if (!table.rows.length) {
+      this.showToast('Aucune donnée à exporter avec les filtres actifs');
+      return;
+    }
+    const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    this.download(w, 'xlsx', [buildXlsx(w.title, table)], type);
+  }
+
+  private download(w: DashboardWidget, extension: string, content: BlobPart[], type: string) {
+    const blob = new Blob(content, { type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     const date = new Date().toLocaleDateString('sv-SE'); // AAAA-MM-JJ
-    a.download = `${this.slug(w.title)}_${this.slug(this.dashboardName)}_${date}.csv`;
+    a.download = `${this.slug(w.title)}_${this.slug(this.dashboardName)}_${date}.${extension}`;
     a.click();
     URL.revokeObjectURL(url);
     this.showToast('Export terminé : ' + a.download);

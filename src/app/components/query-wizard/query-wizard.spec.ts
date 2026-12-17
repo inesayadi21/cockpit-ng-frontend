@@ -72,7 +72,7 @@ describe('QueryWizard', () => {
         ],
       };
       const wizard = await open(query);
-      expect(wizard.transforms().some((t) => t.kept)).toBe(false);
+      expect(wizard.transforms()[0]).toEqual({ type: 'Calcul (× valeur)', field: 'Factures.f-montant', param: '1,19' });
       expect(content(wizard.definition())).toEqual(content(query));
     });
 
@@ -82,6 +82,30 @@ describe('QueryWizard', () => {
       expect(wizard.transforms().length).toBe(2);
       wizard.toggleSource(wizard.sources()[1]); // paiements, utilisés par la formule
       expect(wizard.transforms().map((t) => t.type)).toEqual(['Format']);
+    });
+
+    it('affiche les formules avec le nom des champs et refuse un calcul incorrect', async () => {
+      const wizard = await open(DEMO_QUERIES[4]);
+      expect(wizard.transforms()[0].param).toBe('[Montant TTC] - [Montant payé]');
+
+      wizard.setTransform(0, 'param', '([Montant TTC] - [Montant payé]) * 0,5');
+      expect(wizard.canSave()).toBe(true);
+      expect(wizard.definition().transformations[0].formula).toBe('(f-montant - p-montant) * 0.5');
+
+      for (const wrong of ['[Inconnu] * 2', '[Montant TTC] -', 'Montant TTC * 2', '']) {
+        wizard.setTransform(0, 'param', wrong);
+        expect(wizard.canSave()).toBe(false);
+      }
+    });
+
+    it('combine les critères avec OU', async () => {
+      const wizard = await open(DEMO_QUERIES[0]);
+      wizard.addFilter();
+      wizard.setFilter(1, 'field', 'Factures.f-statut');
+      wizard.setFilter(1, 'value', 'En attente');
+      expect(wizard.finalPreview().rows.length).toBe(0);
+      wizard.setFilter(1, 'logical', 'OR');
+      expect(wizard.finalPreview().rows.length).toBe(7);
     });
 
     it('met à jour la requête sans changer son identifiant ni en créer une autre', async () => {
