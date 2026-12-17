@@ -34,6 +34,8 @@ const STYLES_XML = `<styleSheet xmlns="http://schemas.openxmlformats.org/spreads
 const escapeXml = (text: string) =>
   text
     // Caractères de contrôle interdits en XML : Excel refuserait d'ouvrir le fichier
+    // (les rechercher est justement le but : la règle « pas de caractère de contrôle » ne s'applique pas ici)
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

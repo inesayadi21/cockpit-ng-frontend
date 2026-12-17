@@ -1,5 +1,7 @@
-<div class="overlay" (click)="closed.emit()">
-  <div class="modal" role="dialog" aria-modal="true" [attr.aria-label]="'Paramètres du tableau de bord' | t" (click)="$event.stopPropagation()">
+<!-- Un clic sur le fond (pas dans la fenêtre) la ferme ; au clavier, c'est Échap.
+     « ? … : null » et pas « && » : une expression qui vaut false ferait annuler le clic par Angular (preventDefault) -->
+<div class="overlay" role="presentation" (click)="$event.target === $event.currentTarget ? closed.emit() : null">
+  <div class="modal" appDialogFocus role="dialog" aria-modal="true" [attr.aria-label]="'Paramètres du tableau de bord' | t">
     <header>
       <h2>{{ 'Paramètres du tableau de bord' | t }}</h2>
       <button type="button" class="icon-btn" [attr.aria-label]="'Fermer' | t" (click)="closed.emit()">

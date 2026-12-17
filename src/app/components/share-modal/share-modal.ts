@@ -1,6 +1,6 @@
 import { TranslatePipe } from '../../services/i18n';
+import { DialogFocus } from '../../directives/dialog-focus';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import { account, directory, online } from '../../services/api';
@@ -9,7 +9,8 @@ import { ACCESS_LABELS, SharedPerson } from '../../services/dashboard-data';
 @Component({
   selector: 'app-share-modal',
   standalone: true,
-  imports: [TranslatePipe, CommonModule, FormsModule],
+  imports: [TranslatePipe, FormsModule, DialogFocus],
+  host: { '(document:keydown.escape)': 'open ? onCancel() : null' },
   templateUrl: './share-modal.html',
   styleUrl: './share-modal.css',
 })
@@ -19,7 +20,7 @@ export class ShareModal implements OnChanges {
   /** Partage actuel, affiché à l'ouverture */
   @Input() access: string = 'Privé';
   @Input() currentPeople: SharedPerson[] = [];
-  @Output() close = new EventEmitter<void>();
+  @Output() closed = new EventEmitter<void>();
   @Output() save = new EventEmitter<{ level: string; people: SharedPerson[] }>();
 
   level: string = 'private';
@@ -71,22 +72,18 @@ export class ShareModal implements OnChanges {
     return (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
   }
 
-  trackByName(_: number, p: SharedPerson) {
-    return p.name;
-  }
-
   removePerson(p: SharedPerson) {
     this.people = this.people.filter((x) => x !== p);
   }
 
   onCancel() {
-    this.close.emit();
+    this.closed.emit();
   }
 
   onSave() {
     if (this.level !== 'private') this.addPerson(); // un nom saisi mais pas encore ajouté ne doit pas être perdu
     if (this.unknown && this.level !== 'private') return;
     this.save.emit({ level: this.level, people: this.people });
-    this.close.emit();
+    this.closed.emit();
   }
 }

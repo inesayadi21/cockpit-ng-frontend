@@ -111,6 +111,7 @@
 
 .template-card {
   display: flex;
+  position: relative;
   align-items: flex-start;
   gap: 8px;
   border: 1px solid var(--c-line);
@@ -123,6 +124,11 @@
   border-color: var(--c-link-line);
 }
 
+.template-card:has(input:focus-visible) {
+  outline: 2px solid var(--c-link);
+  outline-offset: 2px;
+}
+
 .template-card.selected {
   border-color: var(--c-link);
   background-color: var(--c-link-soft);
@@ -133,12 +139,14 @@
 }
 
 .template-title {
+  display: block;
   font-size: 12px;
   font-weight: 600;
   color: var(--c-text);
 }
 
 .template-desc {
+  display: block;
   font-size: 11px;
   color: var(--c-text-3);
 }

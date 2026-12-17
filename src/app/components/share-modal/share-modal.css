@@ -53,6 +53,7 @@
 
 .level-option {
   display: flex;
+  position: relative;
   align-items: center;
   gap: 10px;
   border: 1px solid var(--c-line);
@@ -60,6 +61,11 @@
   padding: 10px 12px;
   margin-bottom: 8px;
   cursor: pointer;
+}
+
+.level-option:has(input:focus-visible) {
+  outline: 2px solid var(--c-link);
+  outline-offset: 2px;
 }
 
 .level-option.selected {
@@ -76,12 +82,14 @@
 }
 
 .level-title {
+  display: block;
   font-size: 13px;
   font-weight: 600;
   color: var(--c-text);
 }
 
 .level-desc {
+  display: block;
   font-size: 11px;
   color: var(--c-text-3);
 }

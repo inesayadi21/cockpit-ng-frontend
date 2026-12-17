@@ -51,6 +51,18 @@ To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use th
 ng test
 ```
 
+### Vérifications du projet CockpitNG
+
+| Commande | Ce qu'elle vérifie |
+|---|---|
+| `npm run lint` | ESLint : erreurs que le compilateur laisse passer, et accessibilité des pages (`eslint.config.js`) |
+| `npm run i18n` | aucun texte sans traduction anglaise ou arabe |
+| `npx ng test --watch=false` | tous les tests, une seule fois |
+| `npm run build` | la version publiée compile |
+
+Elles tournent aussi **à chaque envoi sur GitHub** (`.github/workflows/verifications.yml`), avec les tests du serveur
+(`backend/`, `./mvnw verify`). Une coche verte à côté d'un commit veut dire que tout est passé.
+
 ## Running end-to-end tests
 
 For end-to-end (e2e) testing, run:
@@ -104,13 +116,22 @@ demo-data.ts  →  query-engine.ts  →  widget-content  →  visionneuse / édi
 - Sauvegarde automatique : l'éditeur range le travail en cours dans un **brouillon à part**
   (`cockpitng.draft.v1.<id>`) ; la version publiée ne change qu'au clic sur « Enregistrer ».
 - `components/widget-content` : seul endroit où l'on dessine un widget.
+- `directives/dialog-focus.ts` : à poser (`appDialogFocus`) sur toute fenêtre modale. Le focus clavier y entre à
+  l'ouverture, Tab tourne à l'intérieur, et le focus revient au bouton d'origine à la fermeture.
 
 ### Pièges connus
 
 - L'application tourne **sans zone.js** : après un `setTimeout`/`setInterval`, utiliser un signal ou `markForCheck()`.
 - Un widget se **remplace** (`{ ...w, title }`), il ne se modifie jamais sur place, sinon il n'est pas redessiné.
-- `*ngFor` sur une liste recalculée à chaque affichage : toujours mettre un `trackBy`
-  (sinon perte du focus, voire erreur NG0103 avec des `<option>`).
+- Les gabarits utilisent `@if` / `@for` (plus de `*ngIf` / `*ngFor`). Le `track` de `@for` doit désigner un identifiant
+  stable (`track w.id`) : sinon perte du focus, voire erreur NG0103 avec des `<option>`.
+- Dans un `(click)` ou un `(keydown)`, **jamais `condition && action()`** : quand l'expression vaut `false`, Angular annule
+  l'action par défaut du navigateur (`preventDefault`). Un clic sur l'étiquette d'un bouton radio ne le cocherait plus,
+  Échap n'effacerait plus un champ de recherche. Écrire `condition ? action() : null`.
+- Fenêtre modale : fond `role="presentation"` qui ne se ferme que si `$event.target === $event.currentTarget`,
+  fermeture par Échap, et `appDialogFocus` sur l'élément `role="dialog"`.
+- Un élément cliquable doit être un `<button>` (ou un vrai bouton radio / case à cocher). Si un clic sur une zone entière
+  sert de raccourci pour la souris, l'équivalent clavier doit exister, et le commentaire `eslint-disable` le dit.
 - Tout est enregistré dans le `localStorage` du navigateur (clés `cockpitng.*`). Si la forme des données change,
   augmenter le numéro de version de la clé.
 - CSS : écrire `margin-inline-start`, `inset-inline-end`, `text-align: start`… et non `left` / `right`, pour que la page

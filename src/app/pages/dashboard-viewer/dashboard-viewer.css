@@ -180,7 +180,7 @@ lucide-icon.spin {
   gap: 8px;
 }
 
-.filter-group label {
+.filter-group .filter-label {
   font-size: 13px;
   color: var(--c-text-2);
   white-space: nowrap;
@@ -260,6 +260,27 @@ lucide-icon.spin {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Titre d'un widget lié : vrai bouton pour le clavier, même apparence que le texte */
+button.widget-card-title {
+  min-width: 0;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+button.widget-card-title:focus-visible {
+  outline: none;
+}
+
+.canvas-widget:has(button.widget-card-title:focus-visible) {
+  outline: 2px solid var(--c-link);
+  outline-offset: 2px;
 }
 
 .widget-actions {

@@ -1,4 +1,5 @@
 import { plural, t, TranslatePipe } from '../../services/i18n';
+import { DialogFocus } from '../../directives/dialog-focus';
 import { ChangeDetectorRef, Component, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -26,11 +27,15 @@ import { DataGrid } from '../../components/data-grid/data-grid';
 @Component({
   selector: 'app-dashboard-viewer',
   standalone: true,
-  imports: [TranslatePipe, CommonModule, FormsModule, LucideAngularModule, ShareModal, WidgetContent, DataGrid],
+  imports: [TranslatePipe, CommonModule, FormsModule, LucideAngularModule, ShareModal, WidgetContent, DataGrid, DialogFocus],
   templateUrl: './dashboard-viewer.html',
   styleUrl: './dashboard-viewer.css',
 })
 export class DashboardViewer implements OnInit, OnDestroy {
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private dataService = inject(DashboardDataService);
+
   readonly widgetBackground = widgetBackground;
   private queries = inject(QueryStore);
   // Angular 21 fonctionne sans zone.js : après un setTimeout/setInterval, il faut
@@ -85,12 +90,6 @@ export class DashboardViewer implements OnInit, OnDestroy {
   showShareModal: boolean = false;
   toast: string = '';
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
-
-  constructor(
-    private route: ActivatedRoute,
-    private router: Router,
-    private dataService: DashboardDataService
-  ) {}
 
   ngOnInit() {
     // On s'abonne (au lieu de lire une seule fois) : un widget peut ouvrir un autre tableau de bord
@@ -271,24 +270,14 @@ export class DashboardViewer implements OnInit, OnDestroy {
     this.router.navigate(['/dashboard', this.dashboardId, 'edit']);
   }
 
-  trackById(_: number, item: { id: string }) {
-    return item.id;
-  }
-
-  trackByKey(_: number, f: { key: string }) {
-    return f.key;
-  }
-
   /** Ajouté au libellé quand « égal à » ne va pas de soi. */
   readonly operatorLabels: Partial<Record<FilterOperator, string>> = {
     neq: '≠', gt: '>', lt: '<', contains: 'contient', in: 'parmi',
   };
 
-  trackByIndex(index: number) {
-    return index;
-  }
-
-  onWidgetClick(w: DashboardWidget) {
+  onWidgetClick(w: DashboardWidget, event: MouseEvent) {
+    // Les boutons d'action du widget gardent leur propre rôle
+    if ((event.target as Element).closest('.widget-actions')) return;
     if (w.navigateTo) this.follow(w.navigateTo);
   }
 

@@ -1,6 +1,5 @@
 import { PluralPipe, t, TranslatePipe } from '../../services/i18n';
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
@@ -14,11 +13,16 @@ import { DashboardTransfer } from '../../services/dashboard-transfer';
 
 @Component({
   selector: 'app-dashboard-home',
-  imports: [TranslatePipe, PluralPipe, CommonModule, FormsModule, LucideAngularModule, NewDashboardModal, ShareModal],
+  // Un clic n'importe où ou la touche Échap ferment le menu « … » d'une carte
+  host: { '(click)': 'closeMenu()', '(document:keydown.escape)': 'closeMenu()' },
+  imports: [TranslatePipe, PluralPipe, FormsModule, LucideAngularModule, NewDashboardModal, ShareModal],
   templateUrl: './dashboard-home.html',
   styleUrl: './dashboard-home.css',
 })
 export class DashboardHome implements OnInit {
+  private router = inject(Router);
+  private dataService = inject(DashboardDataService);
+
   readonly icons = {
     Archive, ArchiveRestore, Copy, Download, Ellipsis, Folder, Layers, LayoutGrid, List, Pencil, Plus, Search, Share2,
     Star, Trash2, Upload, User, Users,
@@ -36,11 +40,6 @@ export class DashboardHome implements OnInit {
   openMenuId: string | null = null;
   showShareModal: boolean = false;
   dashboardToShare: DashboardSummary | null = null;
-
-  constructor(
-    private router: Router,
-    private dataService: DashboardDataService
-  ) {}
 
   private readonly baseTabs = [
     { id: 'mine', label: 'Mes tableaux de bord' },
@@ -150,10 +149,6 @@ export class DashboardHome implements OnInit {
     return this.folders.includes(this.folder) ? this.folder : '';
   }
 
-  trackByValue(_: number, value: string) {
-    return value;
-  }
-
   moveToFolder(d: DashboardSummary, name: string) {
     this.closeMenu();
     const wanted = name.trim();
@@ -220,10 +215,6 @@ export class DashboardHome implements OnInit {
 
   isOwner(d: DashboardSummary): boolean {
     return this.dataService.isOwner(d.id);
-  }
-
-  trackById(_: number, item: { id: string }) {
-    return item.id;
   }
 
   toggleArchive(d: DashboardSummary) {

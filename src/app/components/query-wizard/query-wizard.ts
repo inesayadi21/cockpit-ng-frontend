@@ -1,4 +1,5 @@
 import { LIMITS } from '../../services/limits';
+import { DialogFocus } from '../../directives/dialog-focus';
 import { plural, t, TranslatePipe } from '../../services/i18n';
 import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -49,7 +50,8 @@ const FORMATS: { id: NonNullable<QueryTransformation['format']>; label: string; 
 
 @Component({
   selector: 'app-query-wizard',
-  imports: [TranslatePipe, LucideAngularModule, NgTemplateOutlet],
+  host: { '(document:keydown.escape)': 'closed.emit()' },
+  imports: [TranslatePipe, LucideAngularModule, NgTemplateOutlet, DialogFocus],
   templateUrl: './query-wizard.html',
   styleUrl: './query-wizard.css',
 })

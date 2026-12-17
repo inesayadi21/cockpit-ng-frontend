@@ -1,5 +1,7 @@
 import { signal } from '@angular/core';
 import { DataQuery } from '../models/query';
+// `import type` : seulement des types, effacés à la compilation (pas de dépendance circulaire au chargement)
+import type { DashboardConfig, DashboardMeta } from './dashboard-data';
 
 /**
  * Lien avec le backend. Sans lui (`npm start`), l'application garde tout dans le navigateur ;
@@ -33,9 +35,15 @@ export const directory = signal<string[]>([]);
 export const problem = signal('');
 
 /** Ce que le serveur a donné au démarrage : les services le lisent à leur création. */
-export const initial: { dashboards: any[] } = { dashboards: [] };
+export const initial: { dashboards: ServerDashboard[] } = { dashboards: [] };
 /** Requêtes du serveur ; QueryStore utilise directement ce signal. */
 export const serverQueries = signal<DataQuery[]>([]);
+
+/** Un tableau de bord tel que le serveur l'envoie */
+export interface ServerDashboard {
+  meta: DashboardMeta;
+  config: DashboardConfig;
+}
 
 class ApiError extends Error {
   constructor(readonly status: number) {
@@ -43,7 +51,8 @@ class ApiError extends Error {
   }
 }
 
-async function request(method: string, path: string, body?: BodyInit, type?: string): Promise<any> {
+/** `T` : la forme de réponse attendue. Le serveur est le nôtre, on lui fait confiance sur ce point. */
+async function request<T = unknown>(method: string, path: string, body?: BodyInit, type?: string): Promise<T> {
   const headers: Record<string, string> = {};
   if (type) headers['Content-Type'] = type;
   // Jeton anti-CSRF : donné par le serveur dans un cookie, à lui rendre à chaque écriture
@@ -52,19 +61,22 @@ async function request(method: string, path: string, body?: BodyInit, type?: str
   const response = await fetch('/api' + path, { method, headers, body });
   if (!response.ok) throw new ApiError(response.status);
   const text = await response.text();
-  return text ? JSON.parse(text) : true;
+  return (text ? JSON.parse(text) : true) as T;
 }
 
-export const get = (path: string) => request('GET', path);
+export const get = <T = unknown>(path: string) => request<T>('GET', path);
 
 /** À appeler avant d'afficher l'application. */
 export async function connect(): Promise<void> {
   if (!online) return;
   try {
-    account.set(await get('/me'));
-    const [dashboards, queries, people, news] = await Promise.all(
-      ['/dashboards', '/queries', '/directory', '/notifications'].map(get),
-    );
+    account.set(await get<Account>('/me'));
+    const [dashboards, queries, people, news] = await Promise.all([
+      get<ServerDashboard[]>('/dashboards'),
+      get<DataQuery[]>('/queries'),
+      get<string[]>('/directory'),
+      get<Notice[]>('/notifications'),
+    ]);
     initial.dashboards = dashboards;
     serverQueries.set(queries);
     directory.set(people);
@@ -131,11 +143,11 @@ function explain(error: unknown): string {
  * avant le tableau de bord qui l'utilise. `body` est calculé au moment de l'envoi.
  * Renvoie la réponse, ou null en cas d'échec (l'utilisateur est alors prévenu par un bandeau).
  */
-export function send(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: () => unknown): Promise<any> {
+export function send<T = unknown>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: () => unknown): Promise<T | null> {
   sent++;
   const result = queue.then(async () => {
     try {
-      return await request(method, path, body && JSON.stringify(body()), body && 'application/json');
+      return await request<T>(method, path, body && JSON.stringify(body()), body && 'application/json');
     } catch (error) {
       problem.set(explain(error));
       return null;
@@ -146,11 +158,15 @@ export function send(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: () 
 }
 
 /** Relit le serveur et renvoie les tableaux de bord ; null si un envoi est parti entre-temps (la réponse serait déjà périmée) ou en cas d'échec. */
-export async function reload(): Promise<any[] | null> {
+export async function reload(): Promise<ServerDashboard[] | null> {
   await queue;
   const before = sent;
   try {
-    const [dashboards, queries, news] = await Promise.all(['/dashboards', '/queries', '/notifications'].map(get));
+    const [dashboards, queries, news] = await Promise.all([
+      get<ServerDashboard[]>('/dashboards'),
+      get<DataQuery[]>('/queries'),
+      get<Notice[]>('/notifications'),
+    ]);
     if (before !== sent) return null;
     notices.set(news);
     serverQueries.set(queries);

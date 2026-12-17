@@ -6,6 +6,7 @@
   } @else if (mode() === 'login') {
     <form (submit)="submit($event, user.value, password.value)">
       <label>{{ 'Identifiant' | t }}
+        <!-- eslint-disable-next-line @angular-eslint/template/no-autofocus -- page de connexion : saisir l'identifiant est la seule chose à faire ici -->
         <input #user name="username" autocomplete="username" autocapitalize="none" required autofocus />
       </label>
       <label>{{ 'Mot de passe' | t }}
@@ -18,6 +19,7 @@
   } @else {
     <form (submit)="register($event, user.value, fullName.value, password.value, confirm.value)">
       <label>{{ 'Identifiant' | t }}
+        <!-- eslint-disable-next-line @angular-eslint/template/no-autofocus -- page de connexion : saisir l'identifiant est la seule chose à faire ici -->
         <input #user name="username" autocomplete="username" autocapitalize="none" required autofocus
                minlength="3" maxlength="30" pattern="[a-z0-9._\-]+" aria-describedby="user-hint" />
         <small id="user-hint">{{ '3 à 30 caractères : lettres minuscules, chiffres, point, tiret ou trait de soulignement.' | t }}</small>

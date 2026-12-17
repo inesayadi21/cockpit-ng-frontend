@@ -242,6 +242,8 @@
     @default {
       <!-- pie et donut -->
       <div class="pie-wrap">
+        <!-- Clic sur un secteur : raccourci pour la souris ; au clavier, ce sont les boutons de la légende -->
+        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
         <div #pie class="pie" [class.active]="clickableRows()" (click)="isolateSlice($event, pie)" [style.background]="gradient()">
           @if (kind() === 'donut') {
             <span [title]="format(shownTotal())">{{ options()?.centerText || (options()?.showTotal ? short(shownTotal()) : '') }}</span>

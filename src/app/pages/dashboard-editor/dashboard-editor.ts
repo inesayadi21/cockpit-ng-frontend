@@ -1,5 +1,5 @@
 import { direction, PluralPipe, t, TranslatePipe } from '../../services/i18n';
-import { ChangeDetectorRef, Component, ElementRef, HostListener, inject, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -43,7 +43,11 @@ type DragMode = 'move' | 'resize' | 'resize-x' | 'resize-y' | null;
   templateUrl: './dashboard-editor.html',
   styleUrls: ['./dashboard-editor.css', './dashboard-editor-gestures.css'],
 })
-export class DashboardEditor {
+export class DashboardEditor implements OnInit, OnDestroy {
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private dataService = inject(DashboardDataService);
+
   readonly widgetBackground = widgetBackground;
   @ViewChild('canvasGrid') canvasGridRef!: ElementRef<HTMLDivElement>;
 
@@ -118,12 +122,6 @@ export class DashboardEditor {
   guides: { cols: number[]; rows: number[] } = { cols: [], rows: [] };
   private dragStartX = 0;
   private dragStartY = 0;
-
-  constructor(
-    private route: ActivatedRoute,
-    private router: Router,
-    private dataService: DashboardDataService
-  ) {}
 
   /** Partagé avec moi en lecture seule */
   readOnly = false;
@@ -334,16 +332,6 @@ export class DashboardEditor {
     const widget = findFreePlace(this.newWidget(wt), widgets, columns);
     this.patchConfig({ widgets: [...widgets, widget] });
     this.selectedId = widget.id;
-  }
-
-  // trackBy donne une identité stable aux éléments des listes : sans lui, Angular recrée le HTML
-  // à chaque affichage (perte du focus, voire boucle infinie avec les <option>).
-  trackByIndex(index: number) {
-    return index;
-  }
-
-  trackById(_: number, w: { id: string }) {
-    return w.id;
   }
 
   deleteWidget(w: DashboardWidget) {

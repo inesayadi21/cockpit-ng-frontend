@@ -48,7 +48,7 @@ export function audit(event: string, detail: string): void {
 export async function loadAudit(): Promise<void> {
   if (!online) return;
   try {
-    entries.set(await get('/audit'));
+    entries.set(await get<AuditEntry[]>('/audit'));
   } catch {
     problem.set('Le journal n’a pas pu être chargé.');
   }

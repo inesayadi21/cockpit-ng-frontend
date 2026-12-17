@@ -31,7 +31,7 @@
 
   <div class="profile">
     @if (menu()) {
-      <div class="backdrop" (click)="menu.set(false)"></div>
+      <div class="backdrop" role="presentation" (click)="menu.set(false)"></div>
       <div class="profile-menu" id="profile-menu">
         <div class="profile-head">
           <div class="user-name">{{ name }}</div>

@@ -1,4 +1,5 @@
 import { PluralPipe, TranslatePipe } from '../../services/i18n';
+import { DialogFocus } from '../../directives/dialog-focus';
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +13,8 @@ import { QueryStore } from '../../services/query-store';
 /** Réglages du tableau de bord : général, filtres globaux, rafraîchissement. */
 @Component({
   selector: 'app-dashboard-settings-modal',
-  imports: [TranslatePipe, PluralPipe, DatePipe, FormsModule, LucideAngularModule],
+  host: { '(document:keydown.escape)': 'closed.emit()' },
+  imports: [TranslatePipe, PluralPipe, DatePipe, FormsModule, LucideAngularModule, DialogFocus],
   templateUrl: './dashboard-settings-modal.html',
   styleUrl: './dashboard-settings-modal.css',
 })

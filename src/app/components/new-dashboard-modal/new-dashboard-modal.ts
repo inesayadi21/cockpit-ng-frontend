@@ -1,17 +1,18 @@
 import { TranslatePipe } from '../../services/i18n';
+import { DialogFocus } from '../../directives/dialog-focus';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 @Component({
   selector: 'app-new-dashboard-modal',
-  imports: [TranslatePipe, CommonModule, FormsModule],
+  imports: [TranslatePipe, FormsModule, DialogFocus],
+  host: { '(document:keydown.escape)': 'open ? closed.emit() : null' },
   templateUrl: './new-dashboard-modal.html',
   styleUrl: './new-dashboard-modal.css',
 })
 export class NewDashboardModal {
   @Input() open: boolean = false;
-  @Output() close = new EventEmitter<void>();
+  @Output() closed = new EventEmitter<void>();
   @Output() create = new EventEmitter<{ name: string; description: string; color: string; template: string }>();
 
   name: string = '';
@@ -19,7 +20,14 @@ export class NewDashboardModal {
   selectedColor: string = '#2563eb';
   selectedTemplate: string = 'blank';
 
-  colors: string[] = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#dc2626', '#0891b2'];
+  colors = [
+    { value: '#2563eb', name: 'Bleu' },
+    { value: '#16a34a', name: 'Vert' },
+    { value: '#ea580c', name: 'Orange' },
+    { value: '#9333ea', name: 'Violet' },
+    { value: '#dc2626', name: 'Rouge' },
+    { value: '#0891b2', name: 'Turquoise' },
+  ];
 
   templates = [
     { id: 'blank', icon: '▦', title: 'Tableau de bord vide', desc: 'Partez d\'une grille vierge.' },
@@ -43,6 +51,6 @@ export class NewDashboardModal {
     this.description = '';
     this.selectedColor = '#2563eb';
     this.selectedTemplate = 'blank';
-    this.close.emit();
+    this.closed.emit();
   }
 }

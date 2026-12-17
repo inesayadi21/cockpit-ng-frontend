@@ -1,8 +1,10 @@
-<div class="overlay" (click)="closed.emit()">
-  <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+<!-- Un clic sur le fond (pas dans la fenêtre) la ferme ; au clavier, c'est Échap.
+     « ? … : null » et pas « && » : une expression qui vaut false ferait annuler le clic par Angular (preventDefault) -->
+<div class="overlay" role="presentation" (click)="$event.target === $event.currentTarget ? closed.emit() : null">
+  <div class="modal" appDialogFocus role="dialog" aria-modal="true" aria-labelledby="query-wizard-title">
 
     <header class="modal-head">
-      <h2>{{ query() ? ('Modifier la requête' | t) : ('Assistant de création de requête' | t) }}</h2>
+      <h2 id="query-wizard-title">{{ query() ? ('Modifier la requête' | t) : ('Assistant de création de requête' | t) }}</h2>
       <button type="button" class="icon-btn" [attr.aria-label]="'Fermer' | t" (click)="closed.emit()">
         <lucide-icon [img]="CloseIcon" [size]="18"></lucide-icon>
       </button>

@@ -1,55 +1,63 @@
-<div class="modal-overlay" *ngIf="open" (click)="close.emit()">
-  <div class="modal-box" (click)="$event.stopPropagation()">
-    <div class="modal-header">
-      <h2>{{ 'Nouveau tableau de bord' | t }}</h2>
-      <button class="close-btn" (click)="close.emit()">✕</button>
-    </div>
-
-    <div class="modal-body">
-      <label class="field">
-        <span class="field-label">{{ 'NOM' | t }}</span>
-        <input type="text" [(ngModel)]="name" [placeholder]="'ex : Suivi de trésorerie Q3' | t" />
-      </label>
-
-      <label class="field">
-        <span class="field-label">{{ 'DESCRIPTION — optionnel' | t }}</span>
-        <textarea [(ngModel)]="description" [placeholder]="'À quoi sert ce tableau de bord ?' | t"></textarea>
-      </label>
-
-      <div class="field">
-        <span class="field-label">{{ 'COULEUR D\'IDENTIFICATION' | t }}</span>
-        <div class="color-picker">
-          <button
-            *ngFor="let c of colors"
-            class="color-dot"
-            [style.background-color]="c"
-            [class.selected]="selectedColor === c"
-            (click)="selectedColor = c">
-          </button>
-        </div>
+@if (open) {
+  <!-- Un clic sur le fond (pas dans la fenêtre) la ferme ; au clavier, c'est Échap.
+       « ? … : null » et pas « && » : une expression qui vaut false ferait annuler le clic par Angular (preventDefault) -->
+  <div class="modal-overlay" role="presentation" (click)="$event.target === $event.currentTarget ? closed.emit() : null">
+    <div class="modal-box" appDialogFocus role="dialog" aria-modal="true" aria-labelledby="new-dashboard-title">
+      <div class="modal-header">
+        <h2 id="new-dashboard-title">{{ 'Nouveau tableau de bord' | t }}</h2>
+        <button type="button" class="close-btn" [attr.aria-label]="'Fermer' | t" (click)="closed.emit()">✕</button>
       </div>
 
-      <div class="field">
-        <span class="field-label">{{ 'MODÈLE DE DÉPART' | t }}</span>
-        <div class="template-grid">
-          <div
-            class="template-card"
-            *ngFor="let t of templates"
-            [class.selected]="selectedTemplate === t.id"
-            (click)="selectedTemplate = t.id">
-            <span class="template-icon">{{ t.icon }}</span>
-            <div>
-              <div class="template-title">{{ t.title | t }}</div>
-              <div class="template-desc">{{ t.desc | t }}</div>
-            </div>
+      <div class="modal-body">
+        <label class="field">
+          <span class="field-label">{{ 'NOM' | t }}</span>
+          <input type="text" [(ngModel)]="name" [placeholder]="'ex : Suivi de trésorerie Q3' | t" />
+        </label>
+
+        <label class="field">
+          <span class="field-label">{{ 'DESCRIPTION — optionnel' | t }}</span>
+          <textarea [(ngModel)]="description" [placeholder]="'À quoi sert ce tableau de bord ?' | t"></textarea>
+        </label>
+
+        <div class="field">
+          <span class="field-label" id="color-label">{{ 'COULEUR D\'IDENTIFICATION' | t }}</span>
+          <div class="color-picker" role="group" aria-labelledby="color-label">
+            @for (c of colors; track c.value) {
+              <button
+                type="button"
+                class="color-dot"
+                [style.background-color]="c.value"
+                [class.selected]="selectedColor === c.value"
+                [attr.aria-label]="c.name | t"
+                [attr.aria-pressed]="selectedColor === c.value"
+                (click)="selectedColor = c.value">
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label" id="template-label">{{ 'MODÈLE DE DÉPART' | t }}</span>
+          <!-- Vrais boutons radio (masqués) : flèches du clavier et lecteurs d'écran fonctionnent sans code -->
+          <div class="template-grid" role="radiogroup" aria-labelledby="template-label">
+            @for (t of templates; track t.id) {
+              <label class="template-card" [class.selected]="selectedTemplate === t.id">
+                <input type="radio" class="sr-only" name="template" [value]="t.id" [(ngModel)]="selectedTemplate" />
+                <span class="template-icon" aria-hidden="true">{{ t.icon }}</span>
+                <span>
+                  <span class="template-title">{{ t.title | t }}</span>
+                  <span class="template-desc">{{ t.desc | t }}</span>
+                </span>
+              </label>
+            }
           </div>
         </div>
       </div>
-    </div>
 
-    <div class="modal-footer">
-      <button class="btn-secondary" (click)="close.emit()">{{ 'Annuler' | t }}</button>
-      <button class="btn-primary" (click)="onCreate()">{{ 'Créer et éditer' | t }}</button>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" (click)="closed.emit()">{{ 'Annuler' | t }}</button>
+        <button class="btn-primary" (click)="onCreate()">{{ 'Créer et éditer' | t }}</button>
+      </div>
     </div>
   </div>
-</div>
+}

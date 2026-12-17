@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
 import { login, signup, state } from '../../services/api';
 import { TranslatePipe } from '../../services/i18n';
 
@@ -16,9 +16,15 @@ export class Login {
   /** Connexion ou création de compte : deux formulaires sur le même écran */
   mode = signal<'login' | 'signup'>('login');
 
+  private host = inject(ElementRef<HTMLElement>);
+  private injector = inject(Injector);
+
   switchTo(mode: 'login' | 'signup') {
     this.error.set('');
     this.mode.set(mode);
+    // Le bouton cliqué disparaît avec l'ancien formulaire : sans ceci, le focus clavier serait perdu
+    // (le navigateur n'applique `autofocus` qu'au chargement de la page)
+    afterNextRender(() => this.host.nativeElement.querySelector('input')?.focus(), { injector: this.injector });
   }
 
   async submit(event: Event, username: string, password: string) {

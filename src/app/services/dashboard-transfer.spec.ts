@@ -39,6 +39,8 @@ describe('Import et export d’un tableau de bord', () => {
 
   it('refuse un fichier illisible ou incomplet', () => {
     const file = TestBed.inject(DashboardTransfer).export('2')!;
+    // `any` voulu : le test écrit exprès des valeurs que le type interdit, pour vérifier qu'elles sont refusées
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const broken = (change: (f: any) => void) => {
       const copy = structuredClone(file);
       change(copy);

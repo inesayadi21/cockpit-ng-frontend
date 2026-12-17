@@ -1,0 +1,44 @@
+# Intégration continue : à chaque envoi sur GitHub, une machine neuve relance toutes les vérifications.
+# Une coche verte à côté du commit prouve que le projet compile et que les tests passent ailleurs que sur notre poste.
+name: Vérifications
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  front:
+    name: Front (lint, traductions, tests, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run i18n
+      - run: npx ng test --watch=false
+      - run: npm run build
+      - name: Failles connues dans les paquets livrés
+        run: npm audit --omit=dev
+
+  serveur:
+    name: Serveur (tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      - run: ./mvnw -B verify

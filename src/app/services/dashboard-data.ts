@@ -1,6 +1,6 @@
 import { t } from './i18n';
 import { Injectable, signal } from '@angular/core';
-import { account, get, initial, online, problem, reload, send } from './api';
+import { account, get, initial, online, problem, reload, send, ServerDashboard } from './api';
 import { audit } from './audit-log';
 import { LIMITS } from './limits';
 import { FilterOperator, RuntimeFilter } from '../models/query';
@@ -370,7 +370,7 @@ export class DashboardDataService {
     }
   }
 
-  private receive(list: { meta: DashboardMeta; config: DashboardConfig }[]): void {
+  private receive(list: ServerDashboard[]): void {
     this.metas = list.map((d) => ({ ...d.meta, folder: d.meta.folder ?? undefined, people: d.meta.people ?? undefined }));
     this.dashboards = Object.fromEntries(list.map((d) => [d.meta.id, d.config]));
   }
@@ -635,7 +635,7 @@ export class DashboardDataService {
   async loadVersions(id: string): Promise<void> {
     if (!online) return;
     try {
-      const list = await get(`/dashboards/${id}/versions`);
+      const list = await get<DashboardVersion[]>(`/dashboards/${id}/versions`);
       this.serverVersions.update((all) => ({ ...all, [id]: list }));
     } catch {
       problem.set('Les versions n’ont pas pu être chargées.');
@@ -673,7 +673,7 @@ export class DashboardDataService {
 
   private async sendSave(config: DashboardConfig): Promise<void> {
     const meta = () => this.metas.find((x) => x.id === config.id);
-    const saved = await send('PUT', '/dashboards/' + config.id, () => ({ config, version: meta()?.version ?? 0 }));
+    const saved = await send<{ version: number }>('PUT', '/dashboards/' + config.id, () => ({ config, version: meta()?.version ?? 0 }));
     const m = meta();
     if (saved && m) m.version = saved.version;
     // Refusé ou serveur en panne : le travail redevient un brouillon, proposé à la prochaine ouverture
