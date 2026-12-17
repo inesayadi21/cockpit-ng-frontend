@@ -570,6 +570,7 @@ export const EN: Record<string, string> = {
   'Ajouter': 'Add',
   "Version de démonstration : le partage est gardé dans ce navigateur, personne n'est encore prévenu.": 'Demo version: sharing is kept in this browser, nobody is notified yet.',
   'Ouvrir': 'Open',
+  'Modification du tableau de bord': 'Editing the dashboard',
   'Sous-total': 'Subtotal',
   'Période': 'Period',
   'Plage de valeurs': 'Value range',

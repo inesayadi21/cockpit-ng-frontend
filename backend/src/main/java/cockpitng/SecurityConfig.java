@@ -35,6 +35,8 @@ class SecurityConfig {
             .anyRequest().authenticated())
         // Jeton anti-CSRF : un autre site ne peut pas agir avec la session de l'utilisateur
         .csrf(c -> c.spa())
+        // Le serveur ne renvoie que des données : interdit tout script, style ou cadre si une réponse était ouverte comme une page
+        .headers(h -> h.contentSecurityPolicy(p -> p.policyDirectives("default-src 'none'; frame-ancestors 'none'")))
         .formLogin(f -> f
             .loginProcessingUrl("/api/login")
             .successHandler((request, response, auth) -> {

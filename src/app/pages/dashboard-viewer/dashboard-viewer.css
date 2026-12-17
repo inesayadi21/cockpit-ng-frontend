@@ -24,6 +24,7 @@
 }
 
 .back-btn {
+  min-height: 28px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -44,6 +45,7 @@
 }
 
 .dashboard-title {
+  margin: 0;
   font-size: 15px;
   font-weight: 700;
   color: var(--c-text);
@@ -200,6 +202,7 @@ lucide-icon.spin {
 }
 
 .reset-btn {
+  min-height: 28px;
   margin-inline-start: auto;
   display: flex;
   align-items: center;
@@ -266,7 +269,12 @@ lucide-icon.spin {
 }
 
 .widget-actions button {
+  /* 24 px au moins (norme WCAG 2.2 AA), sans manger la place du titre ; 44 px au doigt (plus bas) */
   display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   background: none;
   border: 0;
   padding: 4px;
@@ -448,7 +456,7 @@ lucide-icon.spin {
 }
 .widget-card-footer span:first-child { overflow: hidden; text-overflow: ellipsis; }
 @media (pointer: coarse) {
-  .widget-actions button { min-width: 40px; min-height: 40px; }
+  .widget-actions button { min-width: 44px; min-height: 44px; }
   .interval-select, .auto-refresh-badge, .btn-icon, .btn-primary, .reset-btn, .back-btn { min-height: 44px; }
   .filter-group select:not([multiple]), .filter-group input { min-height: 44px; }
 }

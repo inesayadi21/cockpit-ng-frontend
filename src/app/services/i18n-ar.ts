@@ -570,6 +570,7 @@ export const AR: Record<string, string> = {
   'Ajouter': 'إضافة',
   "Version de démonstration : le partage est gardé dans ce navigateur, personne n'est encore prévenu.": 'نسخة تجريبية: تُحفظ المشاركة في هذا المتصفح ولا يُخطَر أحد بعد.',
   'Ouvrir': 'فتح',
+  'Modification du tableau de bord': 'تعديل لوحة المعلومات',
   'Sous-total': 'المجموع الفرعي',
   'Période': 'الفترة',
   'Plage de valeurs': 'نطاق قيم',

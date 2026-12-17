@@ -13,9 +13,11 @@
 }
 .search input::placeholder { color: var(--c-text-4); }
 .search input:focus { outline: 2px solid rgba(37, 99, 235, .25); border-color: var(--c-link); background: var(--c-surface); }
-.actions { display: flex; align-items: center; gap: 16px; }
-.actions button { position: relative; display: flex; background: none; border: 0; padding: 0; color: var(--c-text-2); cursor: pointer; }
-.dot { position: absolute; top: -2px; inset-inline-end: -2px; width: 8px; height: 8px; border-radius: 50%; background: #dc2626; }
+/* Boutons d'icônes de 32 px (24 px au moins selon WCAG 2.2 AA), 44 px au doigt (plus bas) */
+.actions { display: flex; align-items: center; gap: 8px; }
+.actions button { position: relative; display: flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; background: none; border: 0; border-radius: 6px; padding: 0; color: var(--c-text-2); cursor: pointer; }
+.actions button:hover { background: var(--c-hover); }
+.dot { position: absolute; top: 4px; inset-inline-end: 4px; width: 8px; height: 8px; border-radius: 50%; background: #dc2626; }
 
 @media (max-width: 700px) {
   .topbar { gap: 12px; padding: 0 12px; }

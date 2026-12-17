@@ -1,6 +1,14 @@
-import { buildXlsx, columnName } from './xlsx';
+import { buildXlsx, columnName, csvCell } from './xlsx';
 
 describe('Export Excel', () => {
+  it('neutralise les formules dans le CSV, tabulation et retour chariot compris', () => {
+    for (const start of ['=', '+', '-', '@', '\t', '\r']) {
+      expect(csvCell(start + 'SOMME(A1)')).toBe(`"'${start}SOMME(A1)"`);
+    }
+    expect(csvCell('Tunis')).toBe('"Tunis"');
+    expect(csvCell('dit "oui"')).toBe('"dit ""oui"""');
+  });
+
   it('nomme les colonnes comme Excel', () => {
     expect([0, 25, 26, 51, 52, 702].map(columnName)).toEqual(['A', 'Z', 'AA', 'AZ', 'BA', 'AAA']);
   });

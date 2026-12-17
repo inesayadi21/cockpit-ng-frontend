@@ -85,10 +85,10 @@
   <!-- La même carte sert aux deux vues : seule la mise en page change (classe .list) -->
   <div class="cards-grid" [class.list]="view === 'list'">
     <div class="card" *ngFor="let d of filteredDashboards; trackBy: trackById"
-         [style.--accent]="d.color" tabindex="0"
-         (click)="openDashboard(d)" (keydown.enter)="openDashboard(d)">
+         [style.--accent]="d.color" (click)="openDashboard(d)">
       <div class="card-header">
-        <span class="card-title">{{ d.name }}</span>
+        <!-- Vrai bouton : le clavier et les lecteurs d'écran savent qu'il ouvre le tableau ; son clic remonte à la carte -->
+        <button type="button" class="card-title" [attr.aria-label]="('Ouvrir' | t) + ' : ' + d.name">{{ d.name }}</button>
         <span class="badge" *ngIf="d.status">{{ d.status | t }}</span>
       </div>
 

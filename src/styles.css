@@ -54,3 +54,6 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { background-co
 
 /* Sur papier, toujours les couleurs claires */
 @media print { :root { color-scheme: light !important; } }
+
+/* Texte lu par les lecteurs d'écran mais invisible à l'écran */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

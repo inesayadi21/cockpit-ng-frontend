@@ -14,7 +14,7 @@ import {
   contextField, contextFilters, DashboardContext, makeContext, NavigationState, readNavigationState, TrailStep,
 } from '../../services/dashboard-context';
 import { Column, displayTable, formatValue, queryFields, Row, sourceSummary, Table } from '../../services/query-engine';
-import { buildXlsx } from '../../services/xlsx';
+import { buildXlsx, csvCell } from '../../services/xlsx';
 import { audit } from '../../services/audit-log';
 import { widgetBackground } from '../../services/theme';
 import { QueryStore } from '../../services/query-store';
@@ -516,18 +516,13 @@ export class DashboardViewer implements OnInit, OnDestroy {
       this.showToast(t('Aucune donnée à exporter avec les filtres actifs'));
       return;
     }
-    const esc = (v: string) => {
-      // Une cellule commençant par = + - @ serait exécutée comme une formule par Excel
-      const safe = /^[=+\-@]/.test(v) ? "'" + v : v;
-      return '"' + safe.replace(/"/g, '""') + '"';
-    };
     const lines = [
-      cols.map((c) => esc(c.label)),
+      cols.map((c) => csvCell(c.label)),
       ...rows.map((r) =>
         cols.map((c) => {
           const v = r[c.id];
           // Nombres bruts (virgule décimale) pour rester calculables dans Excel
-          return typeof v === 'number' ? String(v).replace('.', ',') : esc(v ? formatValue(v, c.type) : '');
+          return typeof v === 'number' ? String(v).replace('.', ',') : csvCell(v ? formatValue(v, c.type) : '');
         }),
       ),
     ].map((r) => r.join(';'));

@@ -41,6 +41,15 @@ const escapeXml = (text: string) =>
     .replace(/"/g, '&quot;');
 
 /** 0 → A, 25 → Z, 26 → AA */
+/**
+ * Cellule de fichier CSV, entre guillemets. Une cellule commençant par = + - @, une tabulation ou un retour
+ * chariot serait lue comme une formule par Excel (injection de formule, liste OWASP) : on la préfixe d'une apostrophe.
+ */
+export function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? "'" + value : value;
+  return '"' + safe.replace(/"/g, '""') + '"';
+}
+
 export function columnName(index: number): string {
   const letter = String.fromCharCode(65 + (index % 26));
   return index < 26 ? letter : columnName(Math.floor(index / 26) - 1) + letter;

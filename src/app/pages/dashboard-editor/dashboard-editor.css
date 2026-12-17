@@ -19,6 +19,7 @@
 }
 
 .back-btn {
+  min-height: 28px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -129,7 +130,7 @@
   overflow-y: auto;
 }
 
-.widget-catalog h3 {
+.widget-catalog h2 {
   font-size: 11px;
   font-weight: 600;
   color: var(--c-text-3);

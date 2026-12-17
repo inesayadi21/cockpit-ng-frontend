@@ -66,6 +66,12 @@ class ApiTest {
   }
 
   @Test
+  void lesReponsesInterdisentScriptsEtCadres() throws Exception {
+    as("ines", get("/api/me")).andExpect(header().string("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"))
+        .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+  }
+
+  @Test
   void sansConnexionToutEstFerme() throws Exception {
     mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
     mvc.perform(get("/api/dashboards")).andExpect(status().isUnauthorized());

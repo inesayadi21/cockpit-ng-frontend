@@ -12,6 +12,8 @@
 
     <span class="bar-divider" [style.background-color]="color"></span>
 
+    <!-- Le nom se modifie dans un champ : le titre de la page reste lisible par les lecteurs d'écran -->
+    <h1 class="sr-only">{{ 'Modification du tableau de bord' | t }} : {{ cfg.name }}</h1>
     <input class="dashboard-title" [attr.aria-label]="'Nom du tableau de bord' | t"
            [ngModel]="cfg.name" (ngModelChange)="patchConfig({ name: $event })" />
     <span class="badge" [class.published]="cfg.status === 'Publié'">{{ cfg.status | t }}</span>
@@ -53,7 +55,7 @@
 
   <div class="editor-body" [class.dragging]="catalogDrag?.active">
     <div class="widget-catalog">
-      <h3>{{ 'CATALOGUE DE WIDGETS' | t }}</h3>
+      <h2>{{ 'CATALOGUE DE WIDGETS' | t }}</h2>
       <input
         type="text"
         [placeholder]="'Rechercher...' | t"
