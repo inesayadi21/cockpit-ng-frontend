@@ -622,4 +622,6 @@ export const AR: Record<string, string> = {
   'Vous pouvez consulter ce tableau de bord, mais pas le modifier.': 'يمكنك الاطلاع على لوحة القيادة هذه، لكن لا يمكنك تعديلها.',
   'Mode clair': 'الوضع الفاتح',
   'Mode sombre': 'الوضع الداكن',
+  'Mon profil': 'ملفي الشخصي',
+  'Sans serveur : vos données restent dans ce navigateur.': 'بدون خادم: تبقى بياناتك في هذا المتصفح.',
 };

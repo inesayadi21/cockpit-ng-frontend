@@ -28,25 +28,38 @@
 
 .user-account {
   display: flex; align-items: center; gap: 10px;
-  padding: 14px 16px; border-top: 1px solid var(--c-line);
+  width: 100%; padding: 14px 16px; border: 0; border-top: 1px solid var(--c-line);
+  background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
 }
+.user-account:hover, .user-account[aria-expanded='true'] { background: var(--c-page); }
 .user-avatar {
   display: flex; align-items: center; justify-content: center;
   width: 32px; height: 32px; border-radius: 50%;
   background: var(--c-link-soft); color: var(--c-link); font-size: 12px; font-weight: 600;
 }
 .user-info { flex: 1; line-height: 1.25; }
-.user-name { font-size: 14px; font-weight: 500; }
-.user-role { font-size: 12px; color: var(--c-text-4); }
+.user-name { display: block; font-size: 14px; font-weight: 500; }
+.user-role { display: block; font-size: 12px; color: var(--c-text-4); }
 .chevron { color: var(--c-text-4); }
-.logout { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 6px; background: none; color: var(--c-text-2); cursor: pointer; }
-.logout:hover { background: var(--c-page); }
+
+.profile { position: relative; }
+.backdrop { position: fixed; inset: 0; z-index: 40; }
+.profile-menu {
+  position: absolute; z-index: 41; bottom: calc(100% + 4px); inset-inline-start: 8px; width: 238px; padding: 8px;
+  background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 8px; box-shadow: 0 8px 24px rgba(16, 24, 40, .14);
+}
+.profile-head { padding: 6px 12px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--c-line); line-height: 1.4; overflow-wrap: anywhere; }
+.profile-menu p { margin: 6px 12px; font-size: 12px; line-height: 1.4; color: var(--c-text-3); }
+.profile-menu .nav-item { width: 100%; min-height: 44px; border: 0; background: none; text-align: start; }
+.profile-menu .nav-item:hover { background: var(--c-page); }
+.profile-menu .nav-item:disabled { opacity: .6; cursor: default; }
 
 /* Mobile : le menu se réduit à une colonne d'icônes (le texte reste lu par les lecteurs d'écran) */
 @media (max-width: 700px) {
   :host { width: 60px; }
   .brand { padding: 0 14px; }
   .brand > div:last-child, .user-info, .chevron { display: none; }
-  .user-account { flex-direction: column; padding: 8px; }
+  .user-account { justify-content: center; min-height: 48px; padding: 8px; }
   .nav-item { justify-content: center; min-height: 44px; padding: 0; gap: 0; font-size: 0; }
+  .profile-menu .nav-item { justify-content: flex-start; padding: 0 12px; gap: 12px; font-size: 14px; }
 }

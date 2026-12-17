@@ -29,18 +29,37 @@
     {{ theme() === 'dark' ? ('Mode clair' | t) : ('Mode sombre' | t) }}
   </button>
 
-  <div class="user-account">
-    <div class="user-avatar">{{ initials }}</div>
-    <div class="user-info">
-      <div class="user-name">{{ name }}</div>
-      <div class="user-role">{{ role | t }}</div>
-    </div>
-    @if (online) {
-      <button type="button" class="logout" [title]="'Se déconnecter' | t" [attr.aria-label]="'Se déconnecter' | t" (click)="logout()">
-        <lucide-icon [img]="LogoutIcon" [size]="16"></lucide-icon>
-      </button>
-    } @else {
-      <lucide-icon class="chevron" [img]="ChevronIcon" [size]="16"></lucide-icon>
+  <div class="profile">
+    @if (menu()) {
+      <div class="backdrop" (click)="menu.set(false)"></div>
+      <div class="profile-menu" id="profile-menu">
+        <div class="profile-head">
+          <div class="user-name">{{ name }}</div>
+          <div class="user-role">{{ role | t }}@if (team) { · {{ team }} }</div>
+        </div>
+        @if (!online) {
+          <p>{{ 'Sans serveur : vos données restent dans ce navigateur.' | t }}</p>
+        }
+        <a class="nav-item" routerLink="/parametres" (click)="menu.set(false)">
+          <lucide-icon [img]="SettingsIcon" [size]="18"></lucide-icon>
+          <span>{{ 'Paramètres' | t }}</span>
+        </a>
+        @if (online) {
+          <button type="button" class="nav-item" [disabled]="leaving()" (click)="leave()">
+            <lucide-icon [img]="LogoutIcon" [size]="18"></lucide-icon>
+            <span>{{ 'Se déconnecter' | t }}</span>
+          </button>
+        }
+      </div>
     }
+    <button type="button" class="user-account" [attr.aria-label]="('Mon profil' | t) + ' : ' + name"
+            [attr.aria-expanded]="menu()" aria-controls="profile-menu" (click)="menu.set(!menu())">
+      <span class="user-avatar">{{ initials }}</span>
+      <span class="user-info">
+        <span class="user-name">{{ name }}</span>
+        <span class="user-role">{{ role | t }}</span>
+      </span>
+      <lucide-icon class="chevron" [img]="ChevronIcon" [size]="16"></lucide-icon>
+    </button>
   </div>
 </aside>

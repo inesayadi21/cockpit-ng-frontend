@@ -622,4 +622,6 @@ export const EN: Record<string, string> = {
   'Vous pouvez consulter ce tableau de bord, mais pas le modifier.': 'You can view this dashboard, but not edit it.',
   'Mode clair': 'Light mode',
   'Mode sombre': 'Dark mode',
+  'Mon profil': 'My profile',
+  'Sans serveur : vos données restent dans ce navigateur.': 'Without a server: your data stays in this browser.',
 };
