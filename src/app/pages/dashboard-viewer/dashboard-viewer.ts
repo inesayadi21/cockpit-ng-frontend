@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
 import { DashboardDataService, DashboardWidget, DonutWidget, FilterDef } from '../../services/dashboard-data';
+import { ShareModal } from '../../components/share-modal/share-modal';
 
 interface RawData {
   columns: string[];
@@ -13,7 +14,7 @@ interface RawData {
 @Component({
   selector: 'app-dashboard-viewer',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule],
+  imports: [CommonModule, FormsModule, LucideAngularModule, ShareModal],
   templateUrl: './dashboard-viewer.html',
   styleUrl: './dashboard-viewer.css',
 })
@@ -50,6 +51,18 @@ export class DashboardViewer implements OnInit, OnDestroy {
   dataWidget: DashboardWidget | null = null;
   rawData: RawData = { columns: [], rows: [] };
 
+  // Partage
+  showShareModal: boolean = false;
+  toast: string = '';
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private readonly levelLabels: Record<string, string> = {
+    private: 'Privé',
+    designated: 'Utilisateurs désignés',
+    group: 'Groupe',
+    organization: 'Organisation',
+  };
+
   constructor(
     private route: ActivatedRoute,
     private router: Router,
@@ -74,6 +87,10 @@ export class DashboardViewer implements OnInit, OnDestroy {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
     }
   }
 
@@ -146,10 +163,6 @@ export class DashboardViewer implements OnInit, OnDestroy {
     this.router.navigate(['/']);
   }
 
-  onShare() {
-    console.log('Partager depuis le viewer', this.dashboardId);
-  }
-
   onEdit() {
     this.router.navigate(['/dashboard', this.dashboardId, 'edit']);
   }
@@ -161,6 +174,27 @@ export class DashboardViewer implements OnInit, OnDestroy {
         this.filters = config.filters.map((f) => ({ ...f }));
       }
     }
+  }
+
+  // ---------- Partage ----------
+
+  onShare() {
+    this.showShareModal = true;
+  }
+
+  closeShareModal() {
+    this.showShareModal = false;
+  }
+
+  onShareSave(event: { level: string; people: unknown[] }) {
+    const label = this.levelLabels[event.level] ?? event.level;
+    this.showToast('Partage enregistré : ' + label);
+  }
+
+  private showToast(message: string) {
+    this.toast = message;
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => (this.toast = ''), 3000);
   }
 
   // ---------- Données brutes et export ----------

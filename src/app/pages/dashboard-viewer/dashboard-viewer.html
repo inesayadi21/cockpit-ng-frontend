@@ -183,4 +183,15 @@
       <div class="data-modal-foot">{{ rawData.rows.length }} enregistrement(s)</div>
     </div>
   </div>
+
+  <!-- Fenêtre de partage -->
+  <app-share-modal
+    [open]="showShareModal"
+    [dashboardName]="dashboardName"
+    (close)="closeShareModal()"
+    (save)="onShareSave($event)">
+  </app-share-modal>
+
+  <!-- Message de confirmation -->
+  <div class="toast" *ngIf="toast">{{ toast }}</div>
 </div>

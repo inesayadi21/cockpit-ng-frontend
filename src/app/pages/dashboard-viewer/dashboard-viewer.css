@@ -561,3 +561,17 @@ lucide-icon.spin {
   font-size: 12px;
   color: #9ca3af;
 }
+/* ---------- Message de confirmation ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 200;
+  padding: 10px 18px;
+  border-radius: 8px;
+  background: #111827;
+  color: white;
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.25);
+}
