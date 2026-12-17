@@ -575,3 +575,19 @@ lucide-icon.spin {
   font-size: 13px;
   box-shadow: 0 8px 24px rgba(16, 24, 40, 0.25);
 }
+/* Widgets compacts : évite que le contenu déborde sur le pied de carte */
+.widget-card-body {
+  padding: 8px 12px;
+  overflow: hidden;
+}
+.kpi-value {
+  font-size: clamp(20px, 2vw, 28px);
+  line-height: 1.1;
+}
+.kpi-trend {
+  margin-top: 2px;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .last-update { display: none; }
+}

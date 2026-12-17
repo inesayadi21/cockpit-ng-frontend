@@ -1,7 +1,11 @@
-<div class="layout">
-  <app-sidebar />
+<div class="layout" [class.full]="fullScreen()">
+  @if (!fullScreen()) {
+    <app-sidebar />
+  }
   <div class="main">
-    <app-topbar />
+    @if (!fullScreen()) {
+      <app-topbar />
+    }
     <main class="content">
       <router-outlet />
     </main>

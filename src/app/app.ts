@@ -1,26 +1,29 @@
-import { Component, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { Router, RouterOutlet, NavigationEnd } from '@angular/router';
-import { filter } from 'rxjs/operators';
+import { Component, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { Sidebar } from './components/sidebar/sidebar';
 import { Topbar } from './components/topbar/topbar';
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, RouterOutlet, Sidebar, Topbar],
+  imports: [RouterOutlet, Sidebar, Topbar],
   templateUrl: './app.html',
-  styleUrl: './app.css'
+  styleUrl: './app.css',
 })
 export class App {
-  protected readonly title = signal('cockpit-ng-frontend');
-  isFullScreenRoute: boolean = false; // 👈 renommé pour plus de clarté
+  private router = inject(Router);
 
-  constructor(private router: Router) {
+  /** Vrai sur les pages /dashboard/... (visionneuse et éditeur) : plein écran, sans sidebar ni topbar. */
+  fullScreen = signal(false);
+
+  constructor() {
+    this.update(this.router.url);
     this.router.events
-      .pipe(filter((event) => event instanceof NavigationEnd))
-      .subscribe((event: any) => {
-        // 👇 masque sidebar/topbar pour /dashboard/:id ET /dashboard/:id/edit
-        this.isFullScreenRoute = event.urlAfterRedirects.startsWith('/dashboard/');
-      });
+      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
+      .subscribe((e) => this.update(e.urlAfterRedirects));
+  }
+
+  private update(url: string): void {
+    this.fullScreen.set(/^\/dashboard\//.test(url));
   }
 }

@@ -509,3 +509,161 @@
   text-align: center;
   padding: 30px 0;
 }
+/* ================= Alignement sur le prototype ================= */
+
+/* Barre du haut : une seule ligne */
+.editor-topbar {
+  flex-wrap: nowrap;
+  gap: 12px;
+  padding: 10px 16px;
+}
+.editor-topbar .dashboard-title,
+.editor-topbar .badge,
+.editor-topbar .back-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.editor-topbar .topbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.editor-topbar .topbar-actions button {
+  white-space: nowrap;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+/* Corps : trois colonnes */
+.editor-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Catalogue (272 px) */
+.widget-catalog {
+  flex: 0 0 272px;
+  width: 272px;
+  padding: 12px 8px;
+  overflow-y: auto;
+  background: #fff;
+  border-right: 1px solid #e5e7eb;
+}
+.widget-catalog h3 {
+  margin: 0 8px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #6b7280;
+}
+.widget-search {
+  width: calc(100% - 16px);
+  margin: 0 8px 8px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #f9fafb;
+  font-size: 13px;
+}
+.widget-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.widget-item:hover {
+  background: #f3f4f6;
+}
+.widget-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #eff4ff;
+}
+.widget-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+}
+.widget-desc {
+  font-size: 12px;
+  line-height: 1.3;
+  color: #8a9099;
+}
+
+/* Zone de composition : défile au lieu d'écraser les widgets */
+.canvas-area {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px;
+  background: #f9fafb;
+}
+.canvas-header {
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+.canvas-header p {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #6b7280;
+}
+.canvas-info {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #f3f4f6;
+  font-size: 12px;
+  color: #4b5563;
+}
+.canvas-grid {
+  min-width: 760px;
+}
+
+/* Panneau de configuration (318 px) */
+.config-panel,
+.config-panel-empty {
+  flex: 0 0 318px;
+  width: 318px;
+  background: #fff;
+  border-left: 1px solid #e5e7eb;
+}
+.config-panel {
+  overflow-y: auto;
+}
+.config-panel-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+.config-tabs {
+  display: flex;
+  overflow-x: auto;
+}
+.config-tabs button {
+  flex-shrink: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}

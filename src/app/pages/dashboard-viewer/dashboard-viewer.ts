@@ -2,7 +2,7 @@ import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { LucideAngularModule } from 'lucide-angular';
+import { LucideAngularModule, Share2 } from 'lucide-angular';
 import { DashboardDataService, DashboardWidget, DonutWidget, FilterDef } from '../../services/dashboard-data';
 import { ShareModal } from '../../components/share-modal/share-modal';
 
@@ -24,7 +24,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
   status: string = '';
   widgets: DashboardWidget[] = [];
   filters: FilterDef[] = [];
-
+  readonly ShareIcon = Share2;
   // Rafraîchissement automatique
   readonly intervalOptions = [
     { label: 'Désactivé', seconds: 0 },
