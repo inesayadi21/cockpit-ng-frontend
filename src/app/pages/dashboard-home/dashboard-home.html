@@ -10,7 +10,7 @@
         {{ 'Importer' | t }}
       </button>
       <input #fileInput type="file" accept=".json,application/json" hidden (change)="importDashboard(fileInput)" />
-      <button class="btn-primary" (click)="showModal = true">
+      <button class="btn-primary" (click)="openCreation()">
         <lucide-icon [img]="icons.Plus" [size]="16"></lucide-icon>
         {{ 'Nouveau tableau de bord' | t }}
       </button>
@@ -44,10 +44,11 @@
     <div class="toolbar-right">
       <label class="sort-label">
         {{ 'Trier' | t }}
-        <select [(ngModel)]="sort">
+        <select [(ngModel)]="sort" (ngModelChange)="savePreferences()">
           <option value="updated">{{ 'Modification' | t }}</option>
           <option value="created">{{ 'Création' | t }}</option>
           <option value="name">{{ 'Nom' | t }}</option>
+          <option value="popular">{{ 'Popularité' | t }}</option>
         </select>
       </label>
 
@@ -55,11 +56,11 @@
         <button
           [class.active]="view === 'grid'"
           [attr.aria-label]="'Vue vignettes' | t"
-          (click)="view = 'grid'"><lucide-icon [img]="icons.LayoutGrid" [size]="14"></lucide-icon></button>
+          (click)="view = 'grid'; savePreferences()"><lucide-icon [img]="icons.LayoutGrid" [size]="14"></lucide-icon></button>
         <button
           [class.active]="view === 'list'"
           [attr.aria-label]="'Vue liste' | t"
-          (click)="view = 'list'"><lucide-icon [img]="icons.List" [size]="14"></lucide-icon></button>
+          (click)="view = 'list'; savePreferences()"><lucide-icon [img]="icons.List" [size]="14"></lucide-icon></button>
       </div>
     </div>
   </div>
@@ -128,6 +129,7 @@
       <div class="card-footer">
         <span><lucide-icon [img]="icons.Layers" [size]="12"></lucide-icon> {{ d.widgets | plural: 'widget' }}</span>
         <span><lucide-icon [img]="icons.Users" [size]="12"></lucide-icon> {{ d.access | t }}</span>
+        <span [title]="'Propriétaire' | t"><lucide-icon [img]="icons.User" [size]="12"></lucide-icon> {{ d.owner | t }}</span>
         <span *ngIf="d.folder"><lucide-icon [img]="icons.Folder" [size]="12"></lucide-icon> {{ d.folder }}</span>
         <span class="updated">{{ d.updated }}</span>
       </div>
@@ -142,6 +144,8 @@
 
   <app-share-modal
     [open]="showShareModal"
+    [access]="dashboardToShare?.access ?? 'Privé'"
+    [currentPeople]="dashboardToShare?.people ?? []"
     [dashboardName]="dashboardToShare?.name || ''"
     (close)="closeShareModal()"
     (save)="onShareSave($event)">

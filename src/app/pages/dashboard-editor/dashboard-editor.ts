@@ -10,13 +10,15 @@ import {
   DashboardConfig,
   DashboardDataService,
   DashboardWidget,
+  REFRESH_OPTIONS,
   WidgetKind,
   WidgetOptions,
 } from '../../services/dashboard-data';
-import { clampBox, findFreePlace, resolveCollisions } from '../../services/dashboard-layout';
+import { alignmentGuides, clampBox, findFreePlace, resolveCollisions } from '../../services/dashboard-layout';
 import { Column, displayColumns, measureFields, queryFields, sourceSummary, timeField } from '../../services/query-engine';
 import { KPI_ICONS } from '../../services/dashboard-data';
 import { TEXT_COLORS } from '../../services/rich-text';
+import { LIMITS } from '../../services/limits';
 import { QueryStore } from '../../services/query-store';
 import { DataField, FilterOperator, RuntimeFilter } from '../../models/query';
 import { CHART_COLORS, WidgetContent } from '../../components/widget-content/widget-content';
@@ -109,6 +111,9 @@ export class DashboardEditor {
   private dragWidget: DashboardWidget | null = null;
   /** Positions au début du geste : les voisins reprennent leur place si on s'éloigne. */
   private dragOrigin: DashboardWidget[] = [];
+  private gestureSaved = false;
+  /** Repères affichés pendant un déplacement */
+  guides: { cols: number[]; rows: number[] } = { cols: [], rows: [] };
   private dragStartX = 0;
   private dragStartY = 0;
 
@@ -158,7 +163,8 @@ export class DashboardEditor {
   }
 
   resumeDraft() {
-    if (!this.recovered) return;
+    if (!this.recovered || !this.config) return;
+    this.undoStack.push(this.config);
     this.config = this.recovered.config;
     this.draftSavedAt = this.recovered.savedAt;
     this.recovered = null;
@@ -219,8 +225,67 @@ export class DashboardEditor {
     this.patchConfig({ ...config, widgets: resolveCollisions(config.widgets, config.columns) });
   }
 
+  // ---------- Annuler et rétablir ----------
+
+  private undoStack: DashboardConfig[] = [];
+  private redoStack: DashboardConfig[] = [];
+  private lastChange = 0;
+  private readonly MAX_UNDO = 50;
+
+  get canUndo() {
+    return this.undoStack.length > 0;
+  }
+
+  get canRedo() {
+    return this.redoStack.length > 0;
+  }
+
+  /** Retient l'état d'avant. Une frappe continue ou un glissement ne compte que pour une étape. */
+  private remember() {
+    const now = Date.now();
+    const sameGesture = this.dragMode ? this.gestureSaved : now - this.lastChange < 600;
+    this.lastChange = now;
+    if (this.dragMode) this.gestureSaved = true;
+    if (sameGesture && this.canUndo) return;
+    this.undoStack = [...this.undoStack, this.config!].slice(-this.MAX_UNDO);
+    this.redoStack = [];
+  }
+
+  undo() {
+    this.travel(this.undoStack, this.redoStack);
+  }
+
+  redo() {
+    this.travel(this.redoStack, this.undoStack);
+  }
+
+  private travel(from: DashboardConfig[], to: DashboardConfig[]) {
+    const target = from.pop();
+    if (!target || !this.config) return;
+    to.push(this.config);
+    // Le statut ne s'annule pas : « Publié » décrit ce qui est enregistré
+    this.config = { ...target, status: this.config.status };
+    this.lastChange = 0;
+    this.dirty = true;
+    this.recovered = null;
+    this.scheduleDraft();
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onShortcut(event: KeyboardEvent) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || this.showSettings || this.dragMode) return;
+    // Dans un champ de texte, Ctrl+Z annule la frappe : on laisse faire le navigateur
+    if ((event.target as HTMLElement).closest?.('input, textarea, select')) return;
+    const key = event.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') return;
+    event.preventDefault();
+    if (key === 'y' || event.shiftKey) this.redo();
+    else this.undo();
+  }
+
   patchConfig(patch: Partial<DashboardConfig>) {
     if (!this.config) return;
+    this.remember();
     this.config = { ...this.config, ...patch };
     this.dirty = true;
     this.recovered = null; // l'utilisateur est reparti de la version enregistrée
@@ -248,9 +313,17 @@ export class DashboardEditor {
     };
   }
 
+  private get isFull(): boolean {
+    return (this.config?.widgets.length ?? 0) >= LIMITS.widgets;
+  }
+
   /** Clic (ou touche Entrée) : le widget se place dans la première case libre. */
   addWidgetFromCatalog(wt: WidgetType) {
     if (!this.config || this.ignoreClick) return;
+    if (this.isFull) {
+      alert(t('Un tableau de bord contient au maximum {0} widgets.', LIMITS.widgets));
+      return;
+    }
     const { widgets, columns } = this.config;
     const widget = findFreePlace(this.newWidget(wt), widgets, columns);
     this.patchConfig({ widgets: [...widgets, widget] });
@@ -332,6 +405,7 @@ export class DashboardEditor {
   }
 
   readonly kpiIcons = KPI_ICONS;
+  readonly refreshOptions = REFRESH_OPTIONS;
   readonly backgrounds = [
     { color: undefined, label: 'Blanc' },
     { color: '#f1f5f9', label: 'Gris' },
@@ -396,7 +470,7 @@ export class DashboardEditor {
 
   startCatalogDrag(event: PointerEvent, wt: WidgetType) {
     // Au doigt, ce geste fait défiler le catalogue : on ajoute alors le widget en le touchant
-    if (event.button !== 0 || event.pointerType === 'touch' || !this.config) return;
+    if (event.button !== 0 || event.pointerType === 'touch' || !this.config || this.isFull) return;
     const { clientX: x, clientY: y } = event;
     this.catalogDrag = {
       widget: this.newWidget(wt), startX: x, startY: y, x, y,
@@ -445,8 +519,11 @@ export class DashboardEditor {
     // Le navigateur peut envoyer un « clic » juste après le relâchement
     this.ignoreClick = true;
     setTimeout(() => (this.ignoreClick = false));
-    if (!drag.inside) return;
-    this.patchConfig({});
+    if (!drag.inside || !this.config) return;
+    const { widgets } = this.config;
+    this.config = drag.before; // pour que « Annuler » revienne à la grille d'avant le dépôt
+    this.lastChange = 0;
+    this.patchConfig({ widgets });
     this.selectedId = drag.widget.id;
   }
 
@@ -477,6 +554,7 @@ export class DashboardEditor {
     this.selectedId = w.id;
     this.dragMode = mode;
     this.dragWidget = w;
+    this.gestureSaved = false;
     this.dragOrigin = this.config?.widgets ?? [];
     this.dragStartX = event.clientX;
     this.dragStartY = event.clientY;
@@ -512,8 +590,48 @@ export class DashboardEditor {
       current.width === next.width && current.height === next.height
     ) return;
 
-    const widgets = this.dragOrigin.map((w) => (w.id === next.id ? next : w));
-    this.patchConfig({ widgets: resolveCollisions(widgets, columns, next.id) });
+    this.placeWidget(next, this.dragOrigin);
+    const moved = this.config.widgets.find((w) => w.id === next.id)!;
+    this.guides = alignmentGuides(moved, this.config.widgets.filter((w) => w.id !== next.id));
+  }
+
+  private placeWidget(next: DashboardWidget, widgets: DashboardWidget[]) {
+    const { columns } = this.config!;
+    const moved = widgets.map((w) => (w.id === next.id ? next : w));
+    this.patchConfig({ widgets: resolveCollisions(moved, columns, next.id) });
+  }
+
+  /** Au clavier : les flèches déplacent le widget, Maj + flèches change sa taille, Suppr le retire. */
+  onWidgetKey(event: KeyboardEvent, w: DashboardWidget) {
+    if (event.target !== event.currentTarget || !this.config) return;
+    if (event.key === 'Enter' || event.key === ' ') this.selectedId = w.id;
+    else if (event.key === 'Delete' || event.key === 'Backspace') this.deleteWidget(w);
+    else {
+      const x = { ArrowRight: direction, ArrowLeft: -direction }[event.key] ?? 0;
+      const y = { ArrowDown: 1, ArrowUp: -1 }[event.key] ?? 0;
+      if (!x && !y) return;
+      const { columns, widgets } = this.config;
+      const next = event.shiftKey
+        ? {
+            ...w,
+            width: Math.max(1, Math.min(w.width + x, columns - w.col + 1)),
+            height: Math.max(2, w.height + y),
+          }
+        : { ...w, col: w.col + x, row: Math.max(1, w.row + y) };
+      this.selectedId = w.id;
+      this.placeWidget(next, widgets);
+    }
+    event.preventDefault();
+  }
+
+  // ---------- Versions ----------
+
+  restoreVersion(config: DashboardConfig) {
+    if (!this.config) return;
+    this.showSettings = false;
+    this.selectedId = null;
+    this.lastChange = 0;
+    this.patchConfig({ ...structuredClone(config), id: this.config.id, status: this.config.status });
   }
 
   @HostListener('window:pointerup')
@@ -522,5 +640,6 @@ export class DashboardEditor {
     if (this.catalogDrag) this.endCatalogDrag();
     this.dragMode = null;
     this.dragWidget = null;
+    this.guides = { cols: [], rows: [] };
   }
 }

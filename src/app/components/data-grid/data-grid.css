@@ -37,3 +37,16 @@ th button { max-width: 100%; }
 
 /* En arabe, les nombres gardent leur sens de lecture (« 1 500 TND ») */
 :host-context([dir='rtl']) td.num { direction: ltr; text-align: left; }
+
+/* Règles « icône » et « gras », sous-totaux, boutons de ligne */
+td.bold { font-weight: 700; }
+.mark-good b { color: #15803d; }
+.mark-warn b { color: #b45309; }
+.mark-bad b { color: #b91c1c; }
+.subtotal td { background: #f6f7f9; font-weight: 600; }
+.actions { white-space: nowrap; text-align: end; }
+td.actions button { min-height: 24px; padding: 2px 8px; border: 1px solid #cfd4da; border-radius: 4px; background: white; color: #1d4ed8; font-size: 11px; cursor: pointer; }
+td.actions button + button { margin-inline-start: 4px; }
+td.actions button:disabled { opacity: 0.5; cursor: default; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (pointer: coarse) { td.actions button { min-height: 44px; } }

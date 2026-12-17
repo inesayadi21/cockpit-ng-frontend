@@ -1,7 +1,7 @@
 import { FilterDef } from './dashboard-data';
-import { readerFilters, toRuntimeFilters, widgetFilters, withReaderValues } from './dashboard-filters';
+import { periodRange, readerFilters, toRuntimeFilters, widgetFilters, withReaderValues } from './dashboard-filters';
 import { DEMO_QUERIES } from './demo-data';
-import { detailRows } from './query-engine';
+import { detailRows, matches } from './query-engine';
 
 const filter = (patch: Partial<FilterDef>): FilterDef => ({
   id: 'f', label: 'F', type: 'select', options: [], value: '', fieldId: 'champ', ...patch,
@@ -24,6 +24,24 @@ describe('Filtres du tableau de bord', () => {
     expect(toRuntimeFilters([f])).toEqual([
       { fieldId: 'champ', operator: 'between', value: '2026-01-01,2026-12-31' },
     ]);
+  });
+
+  it('calcule les périodes à partir de la date du jour, même en début d’année', () => {
+    const january = new Date(2026, 0, 15);
+    expect(periodRange('Mois en cours', january)).toBe('2026-01-01,2026-01-31');
+    expect(periodRange('Mois précédent', january)).toBe('2025-12-01,2025-12-31');
+    expect(periodRange('Trimestre précédent', january)).toBe('2025-10-01,2025-12-31');
+    expect(periodRange('Exercice N-1', january)).toBe('2025-01-01,2025-12-31');
+    expect(periodRange('Mois en cours', new Date(2028, 1, 29))).toBe('2028-02-01,2028-02-29');
+    expect(periodRange('Aujourd’hui', new Date(2026, 6, 3, 0, 30))).toBe('2026-07-03,2026-07-03');
+  });
+
+  it('accepte une plage de nombres, même ouverte d’un côté', () => {
+    const [range] = toRuntimeFilters([filter({ type: 'range', value: '100,' })]);
+    expect(range).toEqual({ fieldId: 'champ', operator: 'between', value: '100,' });
+    expect(matches(150, 'between', range.value)).toBe(true);
+    expect(matches(50, 'between', range.value)).toBe(false);
+    expect(toRuntimeFilters([filter({ type: 'period', value: 'Toutes' })])).toEqual([]);
   });
 
   it('donne la priorité au filtre du widget sur le filtre global', () => {

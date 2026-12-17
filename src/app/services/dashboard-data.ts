@@ -1,5 +1,7 @@
 import { t } from './i18n';
 import { Injectable } from '@angular/core';
+import { audit } from './audit-log';
+import { LIMITS } from './limits';
 import { FilterOperator, RuntimeFilter } from '../models/query';
 import { TimeUnit } from './query-engine';
 
@@ -24,6 +26,8 @@ export interface CellRule {
   operator: FilterOperator;
   value: string;
   level: 'good' | 'warn' | 'bad';
+  /** Cellule colorée (par défaut), simple icône, ou texte en gras */
+  look?: 'color' | 'icon' | 'bold';
 }
 
 export interface WidgetOptions {
@@ -67,6 +71,17 @@ export interface WidgetOptions {
   /** Tableau : ligne de totaux et règles de couleur */
   showTotals?: boolean;
   rules?: CellRule[];
+  /** Tableau : colonne qui regroupe les lignes, avec un sous-total par groupe */
+  subtotalBy?: string;
+  /** Tableau : boutons au bout de chaque ligne */
+  detailButton?: boolean;
+  openButton?: boolean;
+  /** KPI : la variation se mesure par rapport au mois précédent ou à l'objectif */
+  trendRef?: 'previous' | 'target';
+  gaugeShape?: 'arc' | 'linear';
+  legendPosition?: 'bottom' | 'top';
+  /** Rafraîchissement propre au widget, en secondes (0 = jamais) ; absent = celui du tableau de bord */
+  refreshSeconds?: number;
 }
 
 /** Un widget ne contient aucune donnée : il désigne une requête, exécutée à l'affichage. */
@@ -94,8 +109,8 @@ export interface DashboardWidget {
   height: number;
 }
 
-export type FilterType = 'select' | 'multiselect' | 'date' | 'daterange' | 'text';
-/** Plage de dates : « début,fin » */
+export type FilterType = 'select' | 'multiselect' | 'period' | 'date' | 'daterange' | 'range' | 'text';
+/** Plage de dates ou de nombres : « début,fin » */
 export type FilterValue = string | string[];
 
 export interface FilterDef {
@@ -128,6 +143,13 @@ export interface DashboardConfig {
   refreshSeconds: number;
 }
 
+/** Ancienne version d'un tableau de bord, gardée à chaque enregistrement */
+export interface DashboardVersion {
+  savedAt: string;
+  config: DashboardConfig;
+}
+const MAX_VERSIONS = 10;
+
 export const ACCESS_LABELS: Record<string, string> = {
   private: 'Privé',
   designated: 'Utilisateurs désignés',
@@ -147,6 +169,11 @@ export const REFRESH_OPTIONS = [
   { label: '1 heure', seconds: 3600 },
 ];
 
+export interface SharedPerson {
+  name: string;
+  role: 'Lecture' | 'Edition';
+}
+
 /** Informations de la carte affichée dans la liste de l'accueil. */
 export interface DashboardMeta {
   id: string;
@@ -164,6 +191,10 @@ export interface DashboardMeta {
   /** Partagé avec moi par quelqu'un d'autre (à ne pas confondre avec `access`) */
   shared: boolean;
   color: string;
+  /** Personnes et groupes ayant accès */
+  people?: SharedPerson[];
+  /** Nombre d'ouvertures en consultation, pour le tri par popularité */
+  views?: number;
 }
 
 /** Carte prête à afficher : méta + nombre de widgets + libellé de date. */
@@ -405,6 +436,7 @@ export class DashboardDataService {
       shared: false,
       color: input.color || '#2563eb',
     });
+    audit('Création de tableau de bord', name);
     this.commit();
     return this.summaries.find((s) => s.id === id)!;
   }
@@ -429,14 +461,19 @@ export class DashboardDataService {
       shared: false,
       favorite: false,
       archived: false,
+      people: undefined, // une copie est personnelle : elle n'hérite pas des accès
+      views: 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
+    audit('Création de tableau de bord', copy.name);
     this.commit();
   }
 
   deleteDashboard(id: string): void {
     this.clearDraft(id);
+    localStorage.removeItem(this.versionsKey(id));
+    if (this.dashboards[id]) audit('Suppression de tableau de bord', this.dashboards[id].name);
     delete this.dashboards[id];
     this.metas = this.metas.filter((m) => m.id !== id);
     this.commit();
@@ -466,10 +503,25 @@ export class DashboardDataService {
     this.commit();
   }
 
-  updateAccess(id: string, access: string): void {
+  /** Vrai si l'utilisateur a atteint son nombre maximum de tableaux de bord personnels. */
+  isFull(): boolean {
+    return this.metas.filter((m) => !m.shared).length >= LIMITS.dashboards;
+  }
+
+  countView(id: string): void {
+    const m = this.metas.find((x) => x.id === id);
+    if (!m) return;
+    m.views = (m.views ?? 0) + 1;
+    this.commit();
+  }
+
+  updateAccess(id: string, access: string, people: SharedPerson[]): void {
     const m = this.metas.find((x) => x.id === id);
     if (!m) return;
     m.access = access;
+    m.people = access === 'Privé' ? [] : people;
+    const who = m.people.map((p) => `${p.name} (${t(p.role === 'Edition' ? 'Édition' : 'Lecture')})`);
+    audit('Partage du tableau de bord', [m.name, t(access), ...who].join(' · '));
     this.touch(id);
     this.commit();
   }
@@ -507,13 +559,45 @@ export class DashboardDataService {
     return 'cockpitng.draft.v1.' + id;
   }
 
+  // ---------- Versions ----------
+
+  private versionsKey(id: string): string {
+    return 'cockpitng.versions.v1.' + id;
+  }
+
+  /** Versions remplacées par un enregistrement, de la plus récente à la plus ancienne. */
+  getVersions(id: string): DashboardVersion[] {
+    try {
+      const list = JSON.parse(localStorage.getItem(this.versionsKey(id)) ?? '[]');
+      return Array.isArray(list) ? list.filter((v) => Array.isArray(v?.config?.widgets)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private keepVersion(id: string): void {
+    const savedAt = this.metas.find((m) => m.id === id)?.updatedAt ?? new Date().toISOString();
+    const list = [{ savedAt, config: this.dashboards[id] }, ...this.getVersions(id)].slice(0, MAX_VERSIONS);
+    try {
+      localStorage.setItem(this.versionsKey(id), JSON.stringify(list));
+    } catch {
+      /* stockage plein : l'enregistrement compte plus que l'historique */
+    }
+  }
+
   /** Enregistre le travail de l'éditeur (nom, statut, widgets, filtres, réglages). */
   saveDashboard(config: DashboardConfig): void {
     this.clearDraft(config.id);
-    if (!this.dashboards[config.id]) return;
+    const previous = this.dashboards[config.id];
+    if (!previous) return;
+    // Publier sans rien changer d'autre ne crée pas de version
+    const content = (c: DashboardConfig) => JSON.stringify({ ...c, status: '' });
+    if (content(previous) !== content(config)) this.keepVersion(config.id);
     this.dashboards[config.id] = structuredClone(config);
     const m = this.metas.find((x) => x.id === config.id);
     if (m) m.name = config.name;
+    const published = previous.status !== config.status && config.status === 'Publié';
+    audit(published ? 'Publication de tableau de bord' : 'Modification de tableau de bord', config.name);
     this.touch(config.id);
     this.commit();
   }

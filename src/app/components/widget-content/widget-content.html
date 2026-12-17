@@ -48,6 +48,13 @@
 
     @case ('gauge') {
       @if (gauge(); as g) {
+        @if (options()?.gaugeShape === 'linear') {
+          <div class="gauge-linear" role="img" [attr.aria-label]="g.percent + ' ' + ('% de l’objectif' | t)">
+            <strong [style.color]="g.color">{{ g.percent }} %</strong>
+            <div><i [style.width.%]="g.arc" [style.background]="g.color"></i></div>
+            <span>{{ short(total()) }} / {{ short(widget().target!) }}</span>
+          </div>
+        } @else {
         <div class="gauge">
           <svg viewBox="0 0 120 64" role="img" [attr.aria-label]="g.percent + ' ' + ('% de l’objectif' | t)">
             <path class="track" d="M10,60 A50,50 0 0 1 110,60" pathLength="100" />
@@ -62,6 +69,7 @@
             <text x="60" y="60" text-anchor="middle" class="gauge-value">{{ short(total()) }} / {{ short(widget().target!) }}</text>
           </svg>
         </div>
+        }
       } @else {
         <p class="empty">{{ 'Définissez un objectif dans la configuration du widget' | t }}</p>
       }
@@ -111,7 +119,7 @@
     }
 
     @case ('stacked') {
-      <div class="with-legend">
+      <div class="with-legend" [class.legend-top]="options()?.legendPosition === 'top'">
         <div class="chart">
           <div class="axis">
             @for (t of stacks().ticks; track $index) {
@@ -222,6 +230,10 @@
         [rules]="options()?.rules ?? []"
         [clickable]="clickableRows()"
         [storageKey]="gridKey()"
+        [subtotalBy]="options()?.subtotalBy ?? ''"
+        [detailButton]="!!options()?.detailButton"
+        [openButton]="!!options()?.openButton && !!widget().navigateTo"
+        (rowAction)="rowAction.emit($event)"
         (rowClick)="rowClick.emit($event)"
       />
     }
@@ -229,7 +241,7 @@
     @default {
       <!-- pie et donut -->
       <div class="pie-wrap">
-        <div class="pie" [style.background]="gradient()">
+        <div #pie class="pie" [class.active]="clickableRows()" (click)="isolateSlice($event, pie)" [style.background]="gradient()">
           @if (kind() === 'donut') {
             <span [title]="format(shownTotal())">{{ options()?.centerText || (options()?.showTotal ? short(shownTotal()) : '') }}</span>
           }
@@ -254,7 +266,7 @@
 }
 
 @if (multi() && options()?.showLegend !== false && query() && !empty()) {
-  <div class="multi-legend"><ng-container [ngTemplateOutlet]="legend" /></div>
+  <div class="multi-legend" [class.legend-top]="options()?.legendPosition === 'top'"><ng-container [ngTemplateOutlet]="legend" /></div>
 }
 
 <ng-template #legend>

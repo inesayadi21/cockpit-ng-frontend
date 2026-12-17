@@ -1,8 +1,10 @@
-import { TranslatePipe } from '../../services/i18n';
+import { PluralPipe, TranslatePipe } from '../../services/i18n';
+import { DatePipe } from '@angular/common';
 import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule, Plus, Trash2, X } from 'lucide-angular';
-import { DashboardConfig, FilterDef, REFRESH_OPTIONS } from '../../services/dashboard-data';
+import { DashboardConfig, DashboardDataService, FilterDef, REFRESH_OPTIONS } from '../../services/dashboard-data';
+import { PERIODS } from '../../services/dashboard-filters';
 import { DATA_SOURCES } from '../../services/demo-data';
 import { fieldValues, queryFields } from '../../services/query-engine';
 import { QueryStore } from '../../services/query-store';
@@ -10,7 +12,7 @@ import { QueryStore } from '../../services/query-store';
 /** Réglages du tableau de bord : général, filtres globaux, rafraîchissement. */
 @Component({
   selector: 'app-dashboard-settings-modal',
-  imports: [TranslatePipe, FormsModule, LucideAngularModule],
+  imports: [TranslatePipe, PluralPipe, DatePipe, FormsModule, LucideAngularModule],
   templateUrl: './dashboard-settings-modal.html',
   styleUrl: './dashboard-settings-modal.css',
 })
@@ -19,16 +21,21 @@ export class DashboardSettingsModal {
   config = input.required<DashboardConfig>();
   closed = output<void>();
   saved = output<DashboardConfig>();
+  restored = output<DashboardConfig>();
 
   readonly icons = { Plus, Trash2, X };
   readonly sources = DATA_SOURCES;
   readonly refreshOptions = REFRESH_OPTIONS;
-  readonly columnOptions = [1, 2, 3, 4, 6, 8, 12];
+  readonly columnOptions = Array.from({ length: 12 }, (_, i) => i + 1);
   readonly tabs = [
     { id: 'general', label: 'Général' },
     { id: 'filters', label: 'Filtres globaux' },
     { id: 'refresh', label: 'Rafraîchissement' },
+    { id: 'versions', label: 'Versions' },
   ];
+
+  private data = inject(DashboardDataService);
+  versions = computed(() => this.data.getVersions(this.config().id));
 
   tab = signal('general');
   /** Copie de travail : rien n'est appliqué avant « Appliquer ». */
@@ -78,16 +85,35 @@ export class DashboardSettingsModal {
         if ('fieldId' in patch || 'type' in patch) {
           const values = next.fieldId ? fieldValues(next.fieldId) : [];
           if ('fieldId' in patch) next.valueMap = undefined;
-          if ('fieldId' in patch || !next.options.length) {
+          if ('fieldId' in patch || !next.options.length || f.type === 'period') {
             next.options = next.type === 'multiselect' ? values : ['Tous', ...values];
           }
-          if (next.type === 'multiselect') next.options = next.options.filter((o) => o !== 'Tous');
+          if (next.type === 'period') next.options = PERIODS;
+          else if (next.type === 'multiselect') next.options = next.options.filter((o) => o !== 'Tous');
           else if (next.type === 'select' && !next.options.length) next.options = ['Tous'];
-          next.value = next.type === 'multiselect' ? [] : next.type === 'select' ? next.options[0] : '';
+          next.value = next.type === 'multiselect' ? [] : ['select', 'period'].includes(next.type) ? next.options[0] : '';
         }
         return next;
       }),
     });
+  }
+
+  /** Valeur par défaut d'un filtre à choix multiples */
+  toggleDefault(f: FilterDef, option: string): void {
+    const chosen = [f.value].flat();
+    this.updateFilter(f.id, {
+      value: chosen.includes(option) ? chosen.filter((o) => o !== option) : [...chosen, option],
+    });
+  }
+
+  bound(f: FilterDef, index: 0 | 1): string {
+    return String(f.value).split(',')[index] ?? '';
+  }
+
+  setBound(f: FilterDef, index: 0 | 1, value: string | number | null): void {
+    const range = [this.bound(f, 0), this.bound(f, 1)];
+    range[index] = String(value ?? '');
+    this.updateFilter(f.id, { value: range.join(',') });
   }
 
   removeFilter(id: string): void {

@@ -29,18 +29,21 @@
 
   <section class="card audit">
     <h3><lucide-icon [img]="HistoryIcon" [size]="16" class="grey-icon"></lucide-icon> {{ 'Journal d\'audit' | t }}</h3>
-    <table>
+    <p class="note">{{ 'Actions faites dans ce navigateur (200 au maximum).' | t }}</p>
+    <div class="scroll"><table>
       <thead><tr><th>{{ 'Événement' | t }}</th><th>{{ 'Détail' | t }}</th><th>{{ 'Auteur' | t }}</th><th>{{ 'Date' | t }}</th></tr></thead>
       <tbody>
-        @for (a of audit; track a.date) {
+        @for (a of audit(); track $index) {
           <tr>
             <td class="strong">{{ a.event | t }}</td>
             <td>{{ a.detail }}</td>
-            <td>{{ a.author }}</td>
-            <td class="date">{{ a.date }}</td>
+            <td>{{ 'Vous' | t }}</td>
+            <td class="date">{{ a.at | date: 'dd/MM/yyyy HH:mm' }}</td>
           </tr>
+        } @empty {
+          <tr><td colspan="4" class="date">{{ 'Aucune action enregistrée pour l\'instant.' | t }}</td></tr>
         }
       </tbody>
-    </table>
+    </table></div>
   </section>
 </div>

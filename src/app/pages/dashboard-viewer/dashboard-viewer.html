@@ -28,9 +28,9 @@
       </select>
 
       <button class="auto-refresh-badge" (click)="toggleAutoRefresh()"
-              [class.paused]="!autoRefreshEnabled || refreshInterval === 0">
-        <span class="dot" [class.paused]="!autoRefreshEnabled || refreshInterval === 0"></span>
-        {{ refreshInterval === 0 ? ('Désactivé' | t) : (autoRefreshEnabled ? ('Auto ·' | t) + ' ' + remainingLabel : ('Pause' | t)) }}
+              [class.paused]="!autoRefreshEnabled || !hasAutoRefresh">
+        <span class="dot" [class.paused]="!autoRefreshEnabled || !hasAutoRefresh"></span>
+        {{ !hasAutoRefresh ? ('Désactivé' | t) : (autoRefreshEnabled ? ('Auto ·' | t) + ' ' + remainingLabel : ('Pause' | t)) }}
       </button>
 
       <button class="btn-icon icon-only" (click)="manualRefresh()" [title]="'Rafraîchir maintenant' | t">
@@ -79,7 +79,7 @@
     <div class="filter-group" *ngFor="let f of visibleFilters; trackBy: trackById">
       <label>{{ f.label }}</label>
 
-      <select *ngIf="f.type === 'select'" [attr.aria-label]="f.label"
+      <select *ngIf="f.type === 'select' || f.type === 'period'" [attr.aria-label]="f.label"
               [ngModel]="f.value" (ngModelChange)="setFilter(f, $event)">
         <option *ngFor="let opt of f.options" [value]="opt">{{ opt | t }}</option>
       </select>
@@ -95,11 +95,11 @@
       <input *ngIf="f.type === 'text'" type="search" [placeholder]="'Filtrer…' | t" [attr.aria-label]="f.label"
              [ngModel]="f.value" (ngModelChange)="setFilter(f, $event)" />
 
-      <ng-container *ngIf="f.type === 'daterange'">
-        <input type="date" [attr.aria-label]="('Début' | t) + ' ' + f.label"
+      <ng-container *ngIf="f.type === 'daterange' || f.type === 'range'">
+        <input [type]="f.type === 'range' ? 'number' : 'date'" [class.bound]="f.type === 'range'" [attr.aria-label]="('Début' | t) + ' ' + f.label"
                [ngModel]="dateRange(f)[0]" (ngModelChange)="setDate(f, 0, $event)" />
-        {{ 'au' | t }}
-        <input type="date" [attr.aria-label]="('Fin' | t) + ' ' + f.label"
+        {{ (f.type === 'range' ? 'à' : 'au') | t }}
+        <input [type]="f.type === 'range' ? 'number' : 'date'" [class.bound]="f.type === 'range'" [attr.aria-label]="('Fin' | t) + ' ' + f.label"
                [ngModel]="dateRange(f)[1]" (ngModelChange)="setDate(f, 1, $event)" />
       </ng-container>
     </div>
@@ -160,13 +160,14 @@
 
         <div class="widget-card-body">
           <app-widget-content [widget]="w" [filters]="runtimeFilters" [clickableRows]="true" [gridKey]="dashboardId + '.' + w.id"
-                              (rowClick)="onRowClick(w, $event)" (click)="w.kind === 'table' && $event.stopPropagation()" />
+                              (rowClick)="onRowClick(w, $event)" (rowAction)="onRowAction(w, $event)" (click)="w.kind === 'table' && $event.stopPropagation()" />
         </div>
 
         <ng-container *ngIf="w.options?.showFooter !== false">
           <div class="widget-card-footer" *ngIf="sourceLabel(w) as s">
             <span>{{ s.name }}</span>
-            <span>{{ s.detail }}</span>
+            <span *ngIf="refreshedAt[w.id] as at; else detail" [title]="'Dernier rafraîchissement de ce widget' | t">↻ {{ at | date: 'HH:mm:ss' }}</span>
+            <ng-template #detail><span>{{ s.detail }}</span></ng-template>
           </div>
         </ng-container>
       </div>
@@ -183,7 +184,7 @@
         </button>
       </div>
       <div class="max-body">
-        <app-widget-content [widget]="w" [filters]="runtimeFilters" [clickableRows]="true" [gridKey]="dashboardId + '.' + w.id" (rowClick)="onRowClick(w, $event)" />
+        <app-widget-content [widget]="w" [filters]="runtimeFilters" [clickableRows]="true" [gridKey]="dashboardId + '.' + w.id" (rowClick)="onRowClick(w, $event)" (rowAction)="onRowAction(w, $event)" />
       </div>
     </div>
   </div>
@@ -239,6 +240,8 @@
   <!-- Fenêtre de partage -->
   <app-share-modal
     [open]="showShareModal"
+    [access]="meta?.access ?? 'Privé'"
+    [currentPeople]="meta?.people ?? []"
     [dashboardName]="dashboardName"
     (close)="closeShareModal()"
     (save)="onShareSave($event)">

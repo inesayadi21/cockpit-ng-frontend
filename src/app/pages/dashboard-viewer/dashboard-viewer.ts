@@ -1,11 +1,11 @@
-import { t, TranslatePipe } from '../../services/i18n';
+import { plural, t, TranslatePipe } from '../../services/i18n';
 import { ChangeDetectorRef, Component, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LucideAngularModule, Share2 } from 'lucide-angular';
 import {
-  ACCESS_LABELS, DashboardDataService, DashboardWidget, Density, FilterDef, FilterValue, REFRESH_OPTIONS,
+  ACCESS_LABELS, DashboardDataService, DashboardWidget, Density, FilterDef, FilterValue, REFRESH_OPTIONS, SharedPerson,
 } from '../../services/dashboard-data';
 import {
   filterText, isActive, ReaderFilter, readerFilters, toRuntimeFilters, widgetFilters, withReaderValues,
@@ -15,6 +15,7 @@ import {
 } from '../../services/dashboard-context';
 import { Column, displayTable, formatValue, queryFields, Row, sourceSummary, Table } from '../../services/query-engine';
 import { buildXlsx } from '../../services/xlsx';
+import { audit } from '../../services/audit-log';
 import { QueryStore } from '../../services/query-store';
 import { FilterOperator, RuntimeFilter } from '../../models/query';
 import { ShareModal } from '../../components/share-modal/share-modal';
@@ -103,6 +104,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
     this.closeWindows();
     ({ trail: this.trail, context: this.context } = readNavigationState(history.state));
     if (!config) return;
+    this.dataService.countView(id);
     this.dashboardName = config.name;
     this.status = config.status === 'Brouillon' ? config.status : '';
     this.color = this.dataService.summaries.find((s) => s.id === id)?.color ?? this.color;
@@ -112,6 +114,11 @@ export class DashboardViewer implements OnInit, OnDestroy {
     this.widgets = config.widgets;
     this.readerFilters = readerFilters(config.widgets, (q) => this.queries.find(q));
     this.readerValues = this.restoreReaderValues();
+    this.ownRefresh = config.widgets.flatMap((w) => {
+      const every = w.options?.refreshSeconds;
+      return every ? [{ id: w.id, every, remaining: every }] : [];
+    });
+    this.refreshedAt = Object.fromEntries(this.ownRefresh.map((r) => [r.id, new Date()]));
     this.onIntervalChange(config.refreshSeconds);
     this.filters = this.restoreFilters(config.filters);
     this.updateRuntimeFilters();
@@ -132,17 +139,42 @@ export class DashboardViewer implements OnInit, OnDestroy {
 
   private tick() {
     // Pause automatique : onglet caché, rafraîchissement désactivé ou mis en pause
-    if (this.refreshInterval === 0 || !this.autoRefreshEnabled || document.hidden) return;
-    this.secondsRemaining--;
+    if (!this.hasAutoRefresh || !this.autoRefreshEnabled || document.hidden) return;
     this.cdr.markForCheck();
+    const due = this.ownRefresh.filter((r) => --r.remaining <= 0);
+    due.forEach((r) => (r.remaining = r.every));
+    if (due.length) this.redraw((w) => due.some((r) => r.id === w.id));
+    if (this.refreshInterval === 0) return;
+    this.secondsRemaining--;
     if (this.secondsRemaining <= 0) {
-      this.refreshData();
+      this.refreshData((w) => w.options?.refreshSeconds === undefined);
       this.secondsRemaining = this.refreshInterval;
     }
   }
 
+  /** Widgets qui ont leur propre rythme (cahier §8.2) ; ils ne suivent plus celui du tableau de bord. */
+  private ownRefresh: { id: string; every: number; remaining: number }[] = [];
+  /** Heure du dernier rafraîchissement de ces widgets */
+  refreshedAt: Record<string, Date> = {};
+
+  get hasAutoRefresh(): boolean {
+    return this.refreshInterval > 0 || this.ownRefresh.length > 0;
+  }
+
+  /** Remplacer un widget par sa copie suffit à relancer sa requête. */
+  private redraw(concerned: (w: DashboardWidget) => boolean) {
+    this.widgets = this.widgets.map((w) => (concerned(w) ? { ...w } : w));
+    for (const w of this.widgets) {
+      if (w.options?.refreshSeconds !== undefined && concerned(w)) this.refreshedAt[w.id] = new Date();
+    }
+  }
+
   get remainingLabel(): string {
-    const s = this.secondsRemaining;
+    // Le prochain rafraîchissement, quel que soit le widget concerné
+    const s = Math.min(
+      ...(this.refreshInterval ? [this.secondsRemaining] : []),
+      ...this.ownRefresh.map((r) => r.remaining),
+    );
     if (s < 60) return s + 's';
     const m = Math.floor(s / 60);
     const r = s % 60;
@@ -156,12 +188,13 @@ export class DashboardViewer implements OnInit, OnDestroy {
   }
 
   toggleAutoRefresh() {
-    if (this.refreshInterval === 0) return;
+    if (!this.hasAutoRefresh) return;
     this.autoRefreshEnabled = !this.autoRefreshEnabled;
     if (this.autoRefreshEnabled) this.secondsRemaining = this.refreshInterval;
   }
 
-  refreshData() {
+  refreshData(concerned: (w: DashboardWidget) => boolean = () => true) {
+    this.redraw(concerned);
     // TODO: recharger les vraies données depuis le backend (aujourd'hui : données de démonstration)
     this.isRefreshing = true;
     this.lastRefresh = new Date();
@@ -258,8 +291,19 @@ export class DashboardViewer implements OnInit, OnDestroy {
       this.follow(w.navigateTo, makeContext(field, field && row[field.id]));
       return;
     }
+    this.showDetail(w, row);
+  }
+
+  private showDetail(w: DashboardWidget, row: Row) {
+    const query = this.queries.find(w.queryId);
+    if (!query) return;
     this.maxWidget = null;
     this.detail = { title: w.title, cols: displayTable(query).cols, row };
+  }
+
+  onRowAction(w: DashboardWidget, { row, action }: { row: Row; action: 'detail' | 'open' }) {
+    if (action === 'detail') this.showDetail(w, row);
+    else this.onRowClick(w, row);
   }
 
   closeDetail() {
@@ -366,7 +410,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
       const isList = f.type === 'multiselect';
       if (f.hidden) return { ...f };
       if (value === undefined || Array.isArray(value) !== isList) return { ...f };
-      const usesOptions = isList || f.type === 'select';
+      const usesOptions = isList || f.type === 'select' || f.type === 'period';
       const valid = !usesOptions || [value].flat().every((v) => f.options.includes(v));
       return valid ? { ...f, value } : { ...f };
     });
@@ -382,10 +426,14 @@ export class DashboardViewer implements OnInit, OnDestroy {
     this.showShareModal = false;
   }
 
-  onShareSave(event: { level: string; people: unknown[] }) {
+  get meta() {
+    return this.dataService.summaries.find((s) => s.id === this.dashboardId);
+  }
+
+  onShareSave(event: { level: string; people: SharedPerson[] }) {
     const label = ACCESS_LABELS[event.level] ?? event.level;
     if (this.dashboardId) {
-      this.dataService.updateAccess(this.dashboardId, label);
+      this.dataService.updateAccess(this.dashboardId, label, event.people);
     }
     this.showToast(t('Partage enregistré :') + ' ' + t(label));
   }
@@ -474,7 +522,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
       ),
     ].map((r) => r.join(';'));
     // BOM + séparateur ";" : s'ouvre correctement dans Excel en français
-    this.download(w, 'csv', ['\uFEFF' + lines.join('\r\n')], 'text/csv;charset=utf-8;');
+    this.download(w, rows.length, 'csv', ['\uFEFF' + lines.join('\r\n')], 'text/csv;charset=utf-8;');
   }
 
   exportExcel(w: DashboardWidget) {
@@ -484,10 +532,10 @@ export class DashboardViewer implements OnInit, OnDestroy {
       return;
     }
     const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-    this.download(w, 'xlsx', [buildXlsx(w.title, table)], type);
+    this.download(w, table.rows.length, 'xlsx', [buildXlsx(w.title, table)], type);
   }
 
-  private download(w: DashboardWidget, extension: string, content: BlobPart[], type: string) {
+  private download(w: DashboardWidget, count: number, extension: string, content: BlobPart[], type: string) {
     const blob = new Blob(content, { type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -496,6 +544,7 @@ export class DashboardViewer implements OnInit, OnDestroy {
     a.download = `${this.slug(w.title)}_${this.slug(this.dashboardName)}_${date}.${extension}`;
     a.click();
     URL.revokeObjectURL(url);
+    audit('Export de données', [this.dashboardName, w.title, plural(count, 'enregistrement')].join(' · '));
     this.showToast(t('Export terminé :') + ' ' + a.download);
   }
 

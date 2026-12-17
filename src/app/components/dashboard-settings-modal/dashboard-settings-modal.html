@@ -44,8 +44,10 @@
                 <select [attr.aria-label]="'Type de saisie' | t" [ngModel]="f.type" (ngModelChange)="updateFilter(f.id, { type: $event })">
                   <option value="select">{{ 'Liste' | t }}</option>
                   <option value="multiselect">{{ 'Multi-choix' | t }}</option>
+                  <option value="period">{{ 'Période' | t }}</option>
                   <option value="date">{{ 'Date' | t }}</option>
                   <option value="daterange">{{ 'Plage de dates' | t }}</option>
+                  <option value="range">{{ 'Plage de valeurs' | t }}</option>
                   <option value="text">{{ 'Texte' | t }}</option>
                 </select>
                 <button type="button" class="icon-btn danger" [attr.aria-label]="'Supprimer le filtre' | t" (click)="removeFilter(f.id)">
@@ -63,7 +65,34 @@
                   }
                 </select>
               </label>
-              @if (f.type === 'select') {
+              @if (f.type === 'multiselect') {
+                @if (f.options.length) {
+                  <fieldset>
+                    <legend>{{ 'Valeur par défaut' | t }}</legend>
+                    @for (o of f.options; track o) {
+                      <label class="check">
+                        <input type="checkbox" [checked]="f.value.includes(o)" (change)="toggleDefault(f, o)" /> {{ o | t }}
+                      </label>
+                    }
+                  </fieldset>
+                }
+              } @else if (f.type === 'daterange' || f.type === 'range') {
+                <div class="two">
+                  <label>
+                    {{ f.type === 'range' ? ('Minimum par défaut' | t) : ('Début par défaut' | t) }}
+                    <input [type]="f.type === 'range' ? 'number' : 'date'" [ngModel]="bound(f, 0)" (ngModelChange)="setBound(f, 0, $event)" />
+                  </label>
+                  <label>
+                    {{ f.type === 'range' ? ('Maximum par défaut' | t) : ('Fin par défaut' | t) }}
+                    <input [type]="f.type === 'range' ? 'number' : 'date'" [ngModel]="bound(f, 1)" (ngModelChange)="setBound(f, 1, $event)" />
+                  </label>
+                </div>
+              } @else if (f.type === 'date' || f.type === 'text') {
+                <label>
+                  {{ 'Valeur par défaut' | t }}
+                  <input [type]="f.type" [ngModel]="f.value" (ngModelChange)="updateFilter(f.id, { value: $event })" />
+                </label>
+              } @else {
                 <label>
                   {{ 'Valeur par défaut' | t }}
                   <select [ngModel]="f.value" (ngModelChange)="updateFilter(f.id, { value: $event })">
@@ -109,6 +138,24 @@
             </select>
           </label>
           <p class="hint">{{ 'Le rafraîchissement se met en pause quand l\'onglet du navigateur est inactif.' | t }}</p>
+        }
+
+        @case ('versions') {
+          <p class="hint">{{ 'Chaque enregistrement garde la version précédente (10 au maximum).' | t }}</p>
+          @for (v of versions(); track $index) {
+            <div class="version">
+              <span>
+                <strong>{{ v.savedAt | date: 'dd/MM/yyyy HH:mm' }}</strong>
+                {{ v.config.name }} · {{ v.config.widgets.length | plural: 'widget' }}
+              </span>
+              <button type="button" class="btn" (click)="restored.emit(v.config)">{{ 'Restaurer' | t }}</button>
+            </div>
+          } @empty {
+            <p class="hint">{{ 'Aucune version précédente pour l\'instant.' | t }}</p>
+          }
+          @if (versions().length) {
+            <p class="hint">{{ 'La version restaurée s\'ouvre dans l\'éditeur ; elle ne remplace l\'actuelle que si vous enregistrez.' | t }}</p>
+          }
         }
       }
     </section>

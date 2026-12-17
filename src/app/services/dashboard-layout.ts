@@ -58,3 +58,13 @@ export function resolveCollisions<T extends GridBox>(
   }
   return boxes.map((b) => placed.get(b.id)!);
 }
+
+/** Lignes de la grille où un bord du widget déplacé s'aligne sur celui d'un voisin. */
+export function alignmentGuides(moving: GridBox, others: GridBox[]): { cols: number[]; rows: number[] } {
+  const edges = (start: number, size: number) => [start, start + size];
+  const common = (mine: number[], theirs: number[]) => mine.filter((x) => theirs.includes(x));
+  return {
+    cols: common(edges(moving.col, moving.width), others.flatMap((o) => edges(o.col, o.width))),
+    rows: common(edges(moving.row, moving.height), others.flatMap((o) => edges(o.row, o.height))),
+  };
+}

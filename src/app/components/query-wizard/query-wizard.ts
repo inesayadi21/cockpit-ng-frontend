@@ -1,3 +1,4 @@
+import { LIMITS } from '../../services/limits';
 import { plural, t, TranslatePipe } from '../../services/i18n';
 import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -457,7 +458,7 @@ export class QueryWizard implements OnInit {
       sort: this.sortField()
         ? { fieldId: this.sortField(), direction: this.sortDir() as 'asc' | 'desc' }
         : undefined,
-      rowLimit: Math.max(1, this.limit() || 1000),
+      rowLimit: Math.min(LIMITS.rows, Math.max(1, this.limit() || 1000)),
     };
   }
 

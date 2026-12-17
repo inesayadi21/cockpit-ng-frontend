@@ -4,11 +4,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
-  Archive, ArchiveRestore, Copy, Download, Ellipsis, Folder, Layers, LayoutGrid, List, LucideAngularModule, Pencil, Plus, Search, Share2, Star, Trash2, Upload, Users,
+  Archive, ArchiveRestore, Copy, Download, Ellipsis, Folder, Layers, LayoutGrid, List, LucideAngularModule, Pencil, Plus, Search, Share2, Star, Trash2, Upload, User, Users,
 } from 'lucide-angular';
 import { NewDashboardModal } from '../../components/new-dashboard-modal/new-dashboard-modal';
 import { ShareModal } from '../../components/share-modal/share-modal';
-import { ACCESS_LABELS, DashboardDataService, DashboardSummary } from '../../services/dashboard-data';
+import { ACCESS_LABELS, DashboardDataService, DashboardSummary, SharedPerson } from '../../services/dashboard-data';
+import { LIMITS } from '../../services/limits';
 import { DashboardTransfer } from '../../services/dashboard-transfer';
 
 @Component({
@@ -20,7 +21,7 @@ import { DashboardTransfer } from '../../services/dashboard-transfer';
 export class DashboardHome implements OnInit {
   readonly icons = {
     Archive, ArchiveRestore, Copy, Download, Ellipsis, Folder, Layers, LayoutGrid, List, Pencil, Plus, Search, Share2,
-    Star, Trash2, Upload, Users,
+    Star, Trash2, Upload, User, Users,
   };
   private transfer = inject(DashboardTransfer);
   private cdr = inject(ChangeDetectorRef);
@@ -68,6 +69,33 @@ export class DashboardHome implements OnInit {
   ngOnInit() {
     // Met à jour les dates relatives ("il y a 3 j") à chaque retour sur la page
     this.dataService.refresh();
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.PREFERENCES) ?? '{}');
+      if (['grid', 'list'].includes(saved?.view)) this.view = saved.view;
+      if (['updated', 'created', 'name', 'popular'].includes(saved?.sort)) this.sort = saved.sort;
+    } catch {
+      /* préférences illisibles : on garde l'affichage par défaut */
+    }
+  }
+
+  private readonly PREFERENCES = 'cockpitng.home.v1';
+
+  savePreferences() {
+    try {
+      localStorage.setItem(this.PREFERENCES, JSON.stringify({ view: this.view, sort: this.sort }));
+    } catch {
+      /* stockage indisponible : le choix vaudra pour cette visite */
+    }
+  }
+
+  openCreation() {
+    if (this.hasRoom()) this.showModal = true;
+  }
+
+  private hasRoom(): boolean {
+    if (!this.dataService.isFull()) return true;
+    alert(t('Vous avez atteint la limite de {0} tableaux de bord personnels.', LIMITS.dashboards));
+    return false;
   }
 
   get dashboards(): DashboardSummary[] {
@@ -96,6 +124,7 @@ export class DashboardHome implements OnInit {
 
     list.sort((a, b) => {
       if (this.sort === 'name') return a.name.localeCompare(b.name);
+      if (this.sort === 'popular' && a.views !== b.views) return (b.views ?? 0) - (a.views ?? 0);
       if (this.sort === 'created') return b.createdAt.localeCompare(a.createdAt);
       return b.updatedAt.localeCompare(a.updatedAt);
     });
@@ -149,7 +178,7 @@ export class DashboardHome implements OnInit {
   async importDashboard(input: HTMLInputElement) {
     const file = input.files?.[0];
     input.value = ''; // permet de choisir deux fois de suite le même fichier
-    if (!file) return;
+    if (!file || !this.hasRoom()) return;
     const tooBig = file.size > 2_000_000;
     const id = tooBig ? null : this.transfer.import(await file.text());
     this.importError = id
@@ -181,7 +210,7 @@ export class DashboardHome implements OnInit {
 
   duplicateDashboard(d: DashboardSummary) {
     this.closeMenu();
-    this.dataService.duplicateDashboard(d.id);
+    if (this.hasRoom()) this.dataService.duplicateDashboard(d.id);
   }
 
   trackById(_: number, item: { id: string }) {
@@ -220,10 +249,10 @@ export class DashboardHome implements OnInit {
     this.router.navigate(['/dashboard', created.id, 'edit']);
   }
 
-  onShareSave(event: { level: string; people: any[] }) {
+  onShareSave(event: { level: string; people: SharedPerson[] }) {
     if (this.dashboardToShare) {
       const label = ACCESS_LABELS[event.level] ?? this.dashboardToShare.access;
-      this.dataService.updateAccess(this.dashboardToShare.id, label);
+      this.dataService.updateAccess(this.dashboardToShare.id, label, event.people);
     }
     this.closeShareModal();
   }

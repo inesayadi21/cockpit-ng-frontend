@@ -1,8 +1,9 @@
 import { inject, Injectable } from '@angular/core';
 import { DataQuery } from '../models/query';
 import {
-  DashboardConfig, DashboardDataService, DashboardMeta, DashboardWidget, FilterDef, KPI_ICONS, WidgetKind,
+  DashboardConfig, DashboardDataService, DashboardMeta, DashboardWidget, FilterDef, KPI_ICONS, REFRESH_OPTIONS, WidgetKind,
 } from './dashboard-data';
+import { LIMITS } from './limits';
 import { resolveCollisions } from './dashboard-layout';
 import { DATA_SOURCES } from './demo-data';
 import { QueryStore } from './query-store';
@@ -17,7 +18,7 @@ export interface DashboardFile {
 }
 
 const KINDS: WidgetKind[] = ['kpi', 'bar', 'stacked', 'line', 'pie', 'donut', 'heatmap', 'gauge', 'table', 'text'];
-const FILTER_TYPES = ['select', 'multiselect', 'date', 'daterange', 'text'];
+const FILTER_TYPES = ['select', 'multiselect', 'period', 'date', 'daterange', 'range', 'text'];
 
 type Data = Record<string, unknown>;
 const isObject = (v: unknown): v is Data => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -49,6 +50,12 @@ const OPTION_CHECKS: Record<string, (v: unknown) => boolean> = {
   textSize: oneOf('small', 'normal', 'large'),
   textAlign: oneOf('start', 'center', 'end'),
   frame: oneOf('card', 'border', 'none'),
+  subtotalBy: isText,
+  trendRef: oneOf('previous', 'target'),
+  gaugeShape: oneOf('arc', 'linear'),
+  legendPosition: oneOf('bottom', 'top'),
+  // Seuls les rythmes proposés : 0,001 seconde bloquerait la page
+  refreshSeconds: (v) => REFRESH_OPTIONS.some((o) => o.seconds === v),
 };
 
 const isWidget = (w: Data) =>
@@ -85,10 +92,10 @@ export function parseDashboardFile(text: string): DashboardFile | null {
   if (!isObject(file) || file['format'] !== 'cockpitng-dashboard' || file['version'] !== 1) return null;
   const { dashboard: d, meta, queries } = file;
   const valid =
-    isObject(d) && isText(d['name']) && [1, 2, 3, 4, 6, 8, 12].includes(d['columns'] as number) &&
+    isObject(d) && isText(d['name']) && Number.isInteger(d['columns']) && (d['columns'] as number) >= 1 && (d['columns'] as number) <= 12 &&
     ['compact', 'normal', 'airy'].includes(d['density'] as string) &&
     Number.isInteger(d['refreshSeconds']) && (d['refreshSeconds'] as number) >= 0 &&
-    isList(d['widgets'], isWidget) && isList(d['filters'], isFilter) &&
+    isList(d['widgets'], isWidget) && (d['widgets'] as unknown[]).length <= LIMITS.widgets && isList(d['filters'], isFilter) &&
     isObject(meta) && isText(meta['description']) && isTextList(meta['tags']) &&
     isText(meta['color']) && /^#[0-9a-f]{6}$/i.test(meta['color']) &&
     isList(queries, isQuery);

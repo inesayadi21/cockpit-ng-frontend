@@ -4,6 +4,37 @@ import { conditionKey, fieldValues, queryFields } from './query-engine';
 
 const UNIVERSAL = ['', 'tous', 'toutes'];
 
+/** Périodes proposées par un filtre « période » ; l'exercice fiscal est l'année civile. */
+export const PERIODS = [
+  'Toutes', 'Aujourd’hui', 'Mois en cours', 'Mois précédent',
+  'Trimestre en cours', 'Trimestre précédent', 'Exercice N', 'Exercice N-1',
+];
+
+/** Premier et dernier jour d'une période, d'après la date du jour : « 2026-07-01,2026-07-31 ». */
+export function periodRange(period: string, today = new Date()): string {
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const quarter = month - (month % 3);
+  // Date.UTC accepte le mois -1 (décembre d'avant) et le jour 0 (dernier jour du mois d'avant)
+  const range = (from: number, months: number) =>
+    [Date.UTC(year, from, 1), Date.UTC(year, from + months, 0)]
+      .map((ms) => new Date(ms).toISOString().slice(0, 10))
+      .join(',');
+  switch (period) {
+    case 'Aujourd’hui': {
+      const day = new Date(Date.UTC(year, month, today.getDate())).toISOString().slice(0, 10);
+      return `${day},${day}`;
+    }
+    case 'Mois en cours': return range(month, 1);
+    case 'Mois précédent': return range(month - 1, 1);
+    case 'Trimestre en cours': return range(quarter, 3);
+    case 'Trimestre précédent': return range(quarter - 3, 3);
+    case 'Exercice N': return range(0, 12);
+    case 'Exercice N-1': return range(-12, 12);
+    default: return ',';
+  }
+}
+
 function usefulValues(value: FilterValue): string[] {
   return (Array.isArray(value) ? value : [value])
     .map((v) => v.trim())
@@ -18,7 +49,7 @@ export function isActive(f: FilterDef): boolean {
 /** Texte affiché dans « Filtres appliqués ». */
 export function filterText(f: FilterDef): string {
   const values = usefulValues(f.value);
-  if (f.type !== 'daterange') return values.join(', ');
+  if (f.type !== 'daterange' && f.type !== 'range') return values.join(', ');
   const [start, end] = values[0].split(',');
   return `${start || '…'} → ${end || '…'}`;
 }
@@ -35,7 +66,10 @@ function toRuntimeFilter(f: FilterDef): RuntimeFilter {
   const fieldId = f.fieldId!;
   const values = usefulValues(f.value);
   switch (f.type) {
+    case 'period':
+      return { fieldId, operator: 'between', value: periodRange(values[0]) };
     case 'daterange':
+    case 'range':
       return { fieldId, operator: 'between', value: values[0] };
     case 'text':
       return { fieldId, operator: 'contains', value: values[0] };

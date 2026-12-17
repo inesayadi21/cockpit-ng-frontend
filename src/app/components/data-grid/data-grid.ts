@@ -28,6 +28,11 @@ export class DataGrid {
   /** Vrai si un clic sur une ligne déclenche quelque chose */
   clickable = input(false);
   rowClick = output<Row>();
+  /** Colonne qui regroupe les lignes ; vide = pas de sous-totaux */
+  subtotalBy = input('');
+  detailButton = input(false);
+  openButton = input(false);
+  rowAction = output<{ row: Row; action: 'detail' | 'open' }>();
 
   /** Sous quel nom mémoriser la disposition ; vide = elle est oubliée en quittant la page */
   storageKey = input('');
@@ -57,6 +62,9 @@ export class DataGrid {
   pageSize = signal(10);
   private wantedPage = signal(1);
 
+  /** Vide si la requête n'a plus la colonne choisie. */
+  private groupCol = computed(() => (this.table().cols.some((c) => c.id === this.subtotalBy()) ? this.subtotalBy() : ''));
+
   private rows = computed(() => {
     const { cols, rows } = this.table();
     const term = this.search().trim().toLowerCase();
@@ -64,7 +72,15 @@ export class DataGrid {
       ? rows.filter((r) => cols.some((c) => formatValue(r[c.id], c.type).toLowerCase().includes(term)))
       : rows;
     const col = this.sortCol();
-    return col ? [...found].sort((a, b) => compareCells(a[col], b[col]) * this.sortDir()) : found;
+    const group = this.groupCol();
+    if (!col && !group) return found;
+    // Les groupes restent entiers : le tri demandé s'applique à l'intérieur de chacun
+    return [...found].sort((a, b) => {
+      const byGroup = group ? compareCells(a[group], b[group]) : 0;
+      const dir = this.sortDir();
+      if (byGroup) return col === group ? byGroup * dir : byGroup;
+      return col ? compareCells(a[col], b[col]) * dir : 0;
+    });
   });
 
   total = computed(() => this.rows().length);
@@ -76,24 +92,46 @@ export class DataGrid {
     return this.rows().slice(start, start + this.pageSize());
   });
 
-  /** Totaux de toutes les lignes trouvées, pas seulement de la page affichée. */
-  totals = computed(() =>
-    this.cols().map((c) =>
-      c.type === 'amount' || c.type === 'number'
-        ? formatValue(
-            this.rows().reduce((sum, r) => sum + (Number(r[c.id]) || 0), 0),
-            c.type,
-          )
-        : '',
-    ),
-  );
+  /** Lignes de la page ; la dernière de chaque groupe porte le sous-total du groupe entier. */
+  lines = computed(() => {
+    const group = this.groupCol();
+    const start = (this.page() - 1) * this.pageSize();
+    return this.visible().map((row, i) => {
+      const next = this.rows()[start + i + 1];
+      const last = group && (!next || next[group] !== row[group]);
+      return { row, subtotal: last ? this.sums(this.rows().filter((r) => r[group] === row[group])) : null };
+    });
+  });
 
-  /** Couleur d'une cellule : la première règle respectée l'emporte. */
-  level(row: Row, columnId: string): string {
+  /** Totaux de toutes les lignes trouvées, pas seulement de la page affichée. */
+  totals = computed(() => this.sums(this.rows()));
+
+  private sums(rows: Row[]): string[] {
+    return this.cols().map((c) =>
+      c.type === 'amount' || c.type === 'number'
+        ? formatValue(rows.reduce((sum, r) => sum + (Number(r[c.id]) || 0), 0), c.type)
+        : '',
+    );
+  }
+
+  /** Nom du groupe, écrit dans la première colonne de son sous-total. */
+  groupName(row: Row): string {
+    const col = this.cols().find((c) => c.id === this.groupCol());
+    return col ? formatValue(row[col.id], col.type) : '';
+  }
+
+  readonly levelIcons = { good: '✓', warn: '!', bad: '✕' };
+
+  /** Présentation d'une cellule : la première règle respectée l'emporte. */
+  mark(row: Row, columnId: string): { css: string; icon: string } {
     const rule = this.rules().find(
       (r) => r.columnId === columnId && r.value.trim() && matches(row[columnId], r.operator, r.value),
     );
-    return rule?.level ?? '';
+    if (!rule) return { css: '', icon: '' };
+    if (rule.look === 'bold') return { css: 'bold', icon: '' };
+    return rule.look === 'icon'
+      ? { css: 'mark-' + rule.level, icon: this.levelIcons[rule.level] }
+      : { css: rule.level, icon: '' };
   }
 
   // ---------- Ordre et largeur des colonnes ----------

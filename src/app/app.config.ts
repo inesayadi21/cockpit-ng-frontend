@@ -25,6 +25,8 @@ import {
   Trash2,
   Filter,
   RotateCcw,
+  Undo2,
+  Redo2,
   RefreshCw, // 👈 ajoute
   Monitor,   // 👈 ajoute
   X,         // 👈 ajoute
@@ -64,6 +66,8 @@ export const appConfig: ApplicationConfig = {
         Trash2,
         Filter,
         RotateCcw,
+        Undo2,
+        Redo2,
          RefreshCw, // 👈 ajoute
         Monitor,   // 👈 ajoute
         X,         // 👈 ajoute

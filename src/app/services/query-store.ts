@@ -1,6 +1,8 @@
 import { t } from './i18n';
 import { Injectable, signal } from '@angular/core';
 import { DataQuery } from '../models/query';
+import { audit } from './audit-log';
+import { LIMITS } from './limits';
 import { DEMO_QUERIES } from './demo-data';
 
 @Injectable({ providedIn: 'root' })
@@ -13,12 +15,19 @@ export class QueryStore {
     return this.queries().find((q) => q.id === id);
   }
 
+  /** Vrai si l'utilisateur a atteint son nombre maximum de requêtes personnelles. */
+  isFull(): boolean {
+    return this.queries().filter((q) => !q.shared).length >= LIMITS.queries;
+  }
+
   add(query: Omit<DataQuery, 'id' | 'updatedAt'>): void {
+    audit('Création de requête', query.name);
     this.save([{ ...query, id: this.newId(), updatedAt: new Date().toISOString() }, ...this.queries()]);
   }
 
   /** Garde le même identifiant : les widgets qui utilisent la requête suivent la modification. */
   update(id: string, query: Omit<DataQuery, 'id' | 'updatedAt'>): void {
+    audit('Modification de requête', query.name);
     this.save(
       this.queries().map((q) =>
         q.id === id ? { ...query, id, updatedAt: new Date().toISOString() } : q,
@@ -43,6 +52,8 @@ export class QueryStore {
   }
 
   remove(id: string): void {
+    const query = this.find(id);
+    if (query) audit('Suppression de requête', query.name);
     this.save(this.queries().filter((q) => q.id !== id));
   }
 

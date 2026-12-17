@@ -454,3 +454,5 @@ lucide-icon.spin {
 }
 .canvas-widget.frame-border { box-shadow: none; border: 1px solid #cfd4da; }
 .canvas-widget.frame-none { box-shadow: none; border-color: transparent; background-color: transparent; }
+
+.filter-group input.bound { width: 90px; }

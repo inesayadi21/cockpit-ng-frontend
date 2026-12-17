@@ -3,6 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LucideAngularModule, Search, Plus, Share2, Lock, Pencil, Copy, Trash2, Sparkles } from 'lucide-angular';
+import { LIMITS } from '../../services/limits';
 import { QueryStore } from '../../services/query-store';
 import { DashboardDataService } from '../../services/dashboard-data';
 import { DataQuery } from '../../models/query';
@@ -67,7 +68,14 @@ export class Queries {
     );
   });
 
+  private hasRoom(): boolean {
+    if (!this.store.isFull()) return true;
+    alert(t('Vous avez atteint la limite de {0} requêtes personnelles.', LIMITS.queries));
+    return false;
+  }
+
   create(): void {
+    if (!this.hasRoom()) return;
     this.editing.set(undefined);
     this.wizardOpen.set(true);
   }
@@ -80,7 +88,7 @@ export class Queries {
   }
 
   duplicate(q: { id: string }): void {
-    this.store.duplicate(q.id);
+    if (this.hasRoom()) this.store.duplicate(q.id);
   }
 
   remove(q: { id: string; name: string; widgets: number }): void {

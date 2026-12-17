@@ -79,6 +79,12 @@ demo-data.ts  →  query-engine.ts  →  widget-content  →  visionneuse / édi
   en morceaux, jamais inséré comme du HTML : aucun script ne peut s'y cacher.
 - `services/i18n.ts`, `i18n-en.ts` et `i18n-ar.ts` : français, anglais et arabe. **Le texte français est la clé** : `{{ 'Enregistrer' | t }}`
   dans une page, `t('Enregistrer')` dans le code. `npm run i18n` liste les textes sans traduction.
+- `services/audit-log.ts` : journal des actions (création, partage, export…), affiché dans Paramètres. Il est gardé dans
+  le navigateur : à envoyer au backend pour qu'il ait valeur de preuve.
+- `services/limits.ts` : nombres maximums du cahier des charges (tableaux de bord, requêtes, widgets, lignes).
+- Versions : chaque « Enregistrer » garde la version remplacée (10 au maximum, `cockpitng.versions.v1.<id>`).
+- Annuler / rétablir (éditeur) : toute modification passe par `patchConfig`, qui retient l'état d'avant.
+- Filtre « Période » : les dates sont calculées d'après la date du jour (`periodRange`) ; l'exercice est l'année civile.
 - Filtre « paramétrable » : une condition de requête ou un filtre de widget que le lecteur peut changer. Ses choix
   restent dans son navigateur ; la requête enregistrée n'est pas modifiée.
 - Sans zone.js, un changement déclenché hors d'un clic (minuterie, bouton « précédent ») doit appeler `markForCheck()`.

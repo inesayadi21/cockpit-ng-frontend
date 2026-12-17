@@ -20,6 +20,12 @@
     </span>
 
     <div class="topbar-actions">
+      <button class="btn-icon" [title]="'Annuler' | t" [attr.aria-label]="'Annuler' | t" [disabled]="!canUndo" (click)="undo()">
+        <lucide-icon name="undo-2" [size]="15"></lucide-icon>
+      </button>
+      <button class="btn-icon" [title]="'Rétablir' | t" [attr.aria-label]="'Rétablir' | t" [disabled]="!canRedo" (click)="redo()">
+        <lucide-icon name="redo-2" [size]="15"></lucide-icon>
+      </button>
       <button class="btn-icon" (click)="showSettings = true">
         <lucide-icon name="settings" [size]="15"></lucide-icon>
         {{ 'Paramètres' | t }}
@@ -74,11 +80,15 @@
     <div class="canvas-area">
       <div class="canvas-header">
         <strong>{{ 'Canvas de composition' | t }}</strong>
-        <p>{{ 'Glissez un widget depuis le catalogue, déplacez-le par sa poignée, redimensionnez-le par ses bords.' | t }}</p>
+        <p>{{ 'Glissez un widget depuis le catalogue, déplacez-le par sa poignée, redimensionnez-le par ses bords.' | t }}
+          {{ 'Au clavier : flèches pour déplacer, Maj + flèches pour redimensionner.' | t }}</p>
         <span class="canvas-info">{{ cfg.columns | plural: 'colonne' }} · {{ cfg.widgets.length | plural: 'widget' }}</span>
       </div>
 
       <div class="canvas-grid" #canvasGrid [style.--columns]="cfg.columns" [style.gap.px]="gap">
+        <i class="guide-col" *ngFor="let c of guides.cols" [class.end]="c > cfg.columns"
+           [style.grid-column]="c > cfg.columns ? cfg.columns : c" [style.--gap.px]="gap"></i>
+        <i class="guide-row" *ngFor="let r of guides.rows" [style.top.px]="8 + (r - 1) * (ROW_HEIGHT + gap) - gap / 2 - 1"></i>
         <p class="grid-empty" *ngIf="!cfg.widgets.length">
           {{ 'Grille vide : cliquez sur un widget du catalogue, ou glissez-le ici.' | t }}
         </p>
@@ -92,6 +102,8 @@
           [class.dropping]="catalogDrag?.widget?.id === w.id"
           [style.grid-column]="w.col + ' / span ' + w.width"
           [style.grid-row]="w.row + ' / span ' + w.height"
+          tabindex="0" role="group" [attr.aria-label]="w.title"
+          (keydown)="onWidgetKey($event, w)"
           (click)="selectedId = w.id">
 
           <div class="widget-card-header">
@@ -192,7 +204,7 @@
         <ng-template #withQuery>
           <label class="field-label" for="w-query">{{ 'SOURCE DE DONNÉES (REQUÊTE)' | t }}</label>
           <select id="w-query" class="full-input" [ngModel]="w.queryId ?? ''"
-                  (ngModelChange)="patch({ queryId: $event || undefined, filters: [], contextFieldId: undefined, options: { ...w.options, rules: [] } })">
+                  (ngModelChange)="patch({ queryId: $event || undefined, filters: [], contextFieldId: undefined, options: { ...w.options, rules: [], subtotalBy: undefined } })">
             <option value="">{{ '— Aucune —' | t }}</option>
             <option *ngFor="let q of store.queries()" [value]="q.id">{{ q.name }} · {{ sourceSummary(q) }}</option>
           </select>
@@ -207,7 +219,7 @@
           </select>
         </ng-container>
 
-        <ng-container *ngIf="w.kind === 'gauge' || w.kpiFormat === 'percent'">
+        <ng-container *ngIf="w.kind === 'gauge' || w.kpiFormat === 'percent' || (w.kind === 'kpi' && w.options?.trendRef === 'target')">
           <label class="field-label" for="w-target">{{ 'OBJECTIF' | t }}</label>
           <input id="w-target" type="number" min="1" class="full-input" [ngModel]="w.target"
                  (ngModelChange)="patch({ target: $event > 0 ? $event : undefined })" />
@@ -216,6 +228,14 @@
             <input id="w-min" type="number" class="full-input" placeholder="0" [ngModel]="w.options?.min"
                    (ngModelChange)="patchOptions({ min: $event ?? undefined })" />
           </ng-container>
+        </ng-container>
+
+        <ng-container *ngIf="w.kind !== 'text'">
+          <label class="field-label" for="w-refresh">{{ 'RAFRAÎCHISSEMENT' | t }}</label>
+          <select id="w-refresh" class="full-input" [ngModel]="w.options?.refreshSeconds ?? -1" (ngModelChange)="patchOptions({ refreshSeconds: $event < 0 ? undefined : $event })">
+            <option [ngValue]="-1">{{ 'Comme le tableau de bord' | t }}</option>
+            <option *ngFor="let o of refreshOptions; trackBy: trackByIndex" [ngValue]="o.seconds">{{ o.label | t }}</option>
+          </select>
         </ng-container>
       </div>
 
@@ -258,6 +278,20 @@
           <select id="w-icon" class="full-input" [ngModel]="w.options?.icon ?? ''" (ngModelChange)="patchOptions({ icon: $event || undefined })">
             <option value="">{{ '— Aucune —' | t }}</option>
             <option *ngFor="let i of kpiIcons; trackBy: trackById" [value]="i.id">{{ i.label | t }}</option>
+          </select>
+          <label class="field-label" for="w-trend">{{ 'VARIATION PAR RAPPORT' | t }}</label>
+          <select id="w-trend" class="full-input" [ngModel]="w.options?.trendRef ?? 'previous'" (ngModelChange)="patchOptions({ trendRef: $event })">
+            <option value="previous">{{ 'Au mois précédent' | t }}</option>
+            <option value="target">{{ 'À l\'objectif' | t }}</option>
+          </select>
+          <p class="hint" *ngIf="w.options?.trendRef === 'target' && !w.target">{{ 'Indiquez l\'objectif dans l\'onglet Données.' | t }}</p>
+        </ng-container>
+
+        <ng-container *ngIf="w.kind === 'gauge'">
+          <label class="field-label" for="w-shape">{{ 'FORME' | t }}</label>
+          <select id="w-shape" class="full-input" [ngModel]="w.options?.gaugeShape ?? 'arc'" (ngModelChange)="patchOptions({ gaugeShape: $event })">
+            <option value="arc">{{ 'Arc' | t }}</option>
+            <option value="linear">{{ 'Barre' | t }}</option>
           </select>
         </ng-container>
 
@@ -321,11 +355,17 @@
         </label>
         <label class="check" *ngIf="w.kind === 'kpi'">
           <input type="checkbox" [ngModel]="w.options?.showTrend !== false" (ngModelChange)="patchOptions({ showTrend: $event })" />
-          {{ 'Afficher la tendance (données mensuelles)' | t }}
+          {{ 'Afficher la variation' | t }}
         </label>
         <label class="check" *ngIf="['pie', 'donut', 'stacked'].includes(w.kind) || (['bar', 'line'].includes(w.kind) && w.options?.series)">
           <input type="checkbox" [ngModel]="w.options?.showLegend !== false" (ngModelChange)="patchOptions({ showLegend: $event })" />
           {{ 'Afficher la légende' | t }}
+        </label>
+        <label class="field" *ngIf="w.options?.showLegend !== false && (w.kind === 'stacked' || (['bar', 'line'].includes(w.kind) && w.options?.series))">{{ 'Position de la légende' | t }}
+          <select class="full-input" [ngModel]="w.options?.legendPosition ?? 'bottom'" (ngModelChange)="patchOptions({ legendPosition: $event })">
+            <option value="bottom">{{ 'En bas' | t }}</option>
+            <option value="top">{{ 'En haut' | t }}</option>
+          </select>
         </label>
         <label class="check" *ngIf="['bar', 'line', 'heatmap', 'pie', 'donut'].includes(w.kind)">
           <input type="checkbox" [ngModel]="!!w.options?.showValues" (ngModelChange)="patchOptions({ showValues: $event })" />
@@ -380,7 +420,12 @@
             <input type="checkbox" [ngModel]="!!w.options?.showTotals" (ngModelChange)="patchOptions({ showTotals: $event })" />
             {{ 'Afficher une ligne de totaux' | t }}
           </label>
-          <span class="field-label">{{ 'COULEUR DES CELLULES' | t }}</span>
+          <label class="field-label" for="w-subtotal">{{ 'SOUS-TOTAUX PAR' | t }}</label>
+          <select id="w-subtotal" class="full-input" [ngModel]="w.options?.subtotalBy ?? ''" (ngModelChange)="patchOptions({ subtotalBy: $event || undefined })">
+            <option value="">{{ '— Aucun —' | t }}</option>
+            <option *ngFor="let c of columnsOf(w); trackBy: trackById" [value]="c.id">{{ c.label }}</option>
+          </select>
+          <span class="field-label">{{ 'MISE EN FORME DES CELLULES' | t }}</span>
           <div class="own-filter" *ngFor="let r of w.options?.rules; let i = index; trackBy: trackByIndex">
             <select class="full-input" [attr.aria-label]="'Colonne' | t" [ngModel]="r.columnId" (ngModelChange)="setRule(w, i, { columnId: $event })">
               <option *ngFor="let c of columnsOf(w); trackBy: trackById" [value]="c.id">{{ c.label }}</option>
@@ -394,6 +439,11 @@
               <option value="good">{{ 'Vert' | t }}</option>
               <option value="warn">{{ 'Orange' | t }}</option>
               <option value="bad">{{ 'Rouge' | t }}</option>
+            </select>
+            <select class="full-input" [attr.aria-label]="'Présentation' | t" [ngModel]="r.look ?? 'color'" (ngModelChange)="setRule(w, i, { look: $event })">
+              <option value="color">{{ 'Cellule colorée' | t }}</option>
+              <option value="icon">{{ 'Icône' | t }}</option>
+              <option value="bold">{{ 'Gras' | t }}</option>
             </select>
             <button class="delete-btn" [attr.aria-label]="'Supprimer la règle' | t" (click)="removeRule(w, i)">
               <lucide-icon name="trash-2" [size]="14"></lucide-icon>
@@ -452,6 +502,14 @@
             {{ w.navigateTo ? ('Un clic sur une ligne ouvre ce tableau de bord, filtré sur la valeur de la ligne.' | t)
                             : ('Sans lien, un clic sur une ligne ouvre le détail de l’enregistrement.' | t) }}
           </p>
+          <label class="check">
+            <input type="checkbox" [ngModel]="!!w.options?.detailButton" (ngModelChange)="patchOptions({ detailButton: $event })" />
+            {{ 'Bouton « Détail » sur chaque ligne' | t }}
+          </label>
+          <label class="check" *ngIf="w.navigateTo">
+            <input type="checkbox" [ngModel]="!!w.options?.openButton" (ngModelChange)="patchOptions({ openButton: $event })" />
+            {{ 'Bouton « Ouvrir » sur chaque ligne' | t }}
+          </label>
         </ng-container>
         <ng-container *ngIf="w.kind !== 'text'">
           <label class="check">
@@ -479,5 +537,6 @@
 }
 
 @if (showSettings && config) {
-  <app-dashboard-settings-modal [config]="config" (closed)="showSettings = false" (saved)="onSettingsSaved($event)" />
+  <app-dashboard-settings-modal [config]="config" (closed)="showSettings = false" (saved)="onSettingsSaved($event)"
+                                (restored)="restoreVersion($event)" />
 }

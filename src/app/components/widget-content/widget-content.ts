@@ -61,6 +61,7 @@ export class WidgetContent {
   /** Nom sous lequel mémoriser la disposition des colonnes d'un tableau */
   gridKey = input('');
   rowClick = output<Row>();
+  rowAction = output<{ row: Row; action: 'detail' | 'open' }>();
 
   readonly colors = CHART_COLORS;
   /** Catégories masquées en cliquant sur la légende (le temps de la visite) */
@@ -68,6 +69,24 @@ export class WidgetContent {
 
   toggleCategory(label: string): void {
     this.hidden.update((h) => (h.includes(label) ? h.filter((x) => x !== label) : [...h, label]));
+  }
+
+  /** Clic sur un secteur : il reste seul ; un deuxième clic les rétablit tous. */
+  isolateSlice(event: MouseEvent, pie: HTMLElement): void {
+    if (!this.clickableRows()) return; // dans l'éditeur, le clic sélectionne le widget
+    event.stopPropagation();
+    const box = pie.getBoundingClientRect();
+    const x = event.clientX - box.left - box.width / 2;
+    const y = event.clientY - box.top - box.height / 2;
+    const radius = Math.hypot(x, y) / box.width;
+    if (radius > 0.5 || (this.kind() === 'donut' && radius < 0.23)) return;
+    // L'angle part du haut et tourne comme une montre, comme le dégradé qui dessine les secteurs
+    const ratio = ((Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1) * this.shownTotal();
+    let sum = 0;
+    const shown = this.slices().filter((s) => !s.hidden);
+    const slice = shown.find((s) => (sum += s.value) >= ratio);
+    if (!slice) return;
+    this.hidden.set(shown.length === 1 ? [] : this.points().map((p) => p.label).filter((l) => l !== slice.label));
   }
 
   /** Forme courte pour les petits espaces : 1 533 000 → « 1,5 M » */
@@ -135,16 +154,22 @@ export class WidgetContent {
     }
   });
 
+  private kpiNumber = computed(() => (this.widget().kpiFormat === 'integer' ? this.table().rows.length : this.total()));
+
   kpiColor = computed(() => {
     const o = this.options();
-    const format = this.widget().kpiFormat;
-    const value =
-      format === 'percent' ? this.ratio() : format === 'integer' ? this.table().rows.length : this.total();
+    const value = this.widget().kpiFormat === 'percent' ? this.ratio() : this.kpiNumber();
     return (value === null ? undefined : levelColor(value, o?.goodAt, o?.warnAt)) ?? o?.color;
   });
 
-  /** Évolution entre les deux derniers mois ; null si la requête n'est pas mensuelle. */
+  /** Évolution entre les deux derniers mois (null si la requête n'est pas mensuelle) ou écart à l'objectif. */
   trend = computed(() => {
+    if (this.options()?.trendRef === 'target') {
+      const target = this.widget().target;
+      return target
+        ? { value: Math.round((this.kpiNumber() / target - 1) * 1000) / 10, label: t('vs objectif') }
+        : null;
+    }
     const months = this.points().filter((p) => /^(Jan|Fév|Mar|Avr|Mai|Juin|Juil|Août|Sep|Oct|Nov|Déc)$/.test(p.label));
     if (months.length < 2 || months.length !== this.points().length) return null;
     const [previous, last] = [...months].sort((a, b) => compareCells(a.label, b.label)).slice(-2);

@@ -93,3 +93,11 @@ input.dashboard-title:hover, input.dashboard-title:focus { border-color: #d1d5db
 .canvas-widget:not(.selected).frame-none { box-shadow: none; border-color: transparent; background-color: transparent; }
 .text-tools { display: flex; gap: 4px; margin-bottom: 6px; }
 .text-tools button, .text-tools select { height: 30px; min-width: 30px; border: 1px solid #d1d5db; border-radius: 6px; background: white; font-size: 12px; cursor: pointer; }
+/* Repères d'alignement ; un élément absolu garde la colonne de grille qu'on lui donne */
+.canvas-grid { position: relative; }
+.guide-col, .guide-row { position: absolute; z-index: 4; pointer-events: none; background: #db2777; }
+.guide-col { top: 0; bottom: 0; width: 2px; inset-inline-start: calc(var(--gap) / -2 - 1px); }
+.guide-col.end { inset-inline-start: auto; inset-inline-end: calc(var(--gap) / -2 - 1px); }
+.guide-row { left: 0; right: 0; height: 2px; }
+.canvas-widget:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+.btn-icon:disabled { opacity: 0.4; cursor: default; }

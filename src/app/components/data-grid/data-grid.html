@@ -41,10 +41,14 @@
                (pointerdown)="startResize($event, c.id, header)"></i>
           </th>
         }
+        @if (detailButton() || openButton()) {
+          <th class="actions"><span class="sr-only">{{ 'Actions' | t }}</span></th>
+        }
       </tr>
     </thead>
     <tbody>
-      @for (r of visible(); track $index) {
+      @for (line of lines(); track $index) {
+        @let r = line.row;
         <tr
           [class.clickable]="clickable()"
           [attr.tabindex]="clickable() ? 0 : null"
@@ -52,12 +56,31 @@
           (keydown.enter)="clickable() && rowClick.emit(r)"
         >
           @for (c of cols(); track c.id) {
-            <td [class]="level(r, c.id)" [style.max-width.px]="layout().widths[c.id]" [class.num]="isNumber(c.type)">{{ format(r[c.id], c.type) }}</td>
+            @let m = mark(r, c.id);
+            <td [class]="m.css" [style.max-width.px]="layout().widths[c.id]" [class.num]="isNumber(c.type)">@if (m.icon) {<b aria-hidden="true">{{ m.icon }}</b> }{{ format(r[c.id], c.type) }}</td>
+          }
+          @if (detailButton() || openButton()) {
+            <td class="actions" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
+              @if (detailButton()) {
+                <button type="button" [disabled]="!clickable()" (click)="rowAction.emit({ row: r, action: 'detail' })">{{ 'Détail' | t }}</button>
+              }
+              @if (openButton()) {
+                <button type="button" [disabled]="!clickable()" (click)="rowAction.emit({ row: r, action: 'open' })">{{ 'Ouvrir' | t }}</button>
+              }
+            </td>
           }
         </tr>
+        @if (line.subtotal; as sums) {
+          <tr class="subtotal">
+            @for (s of sums; track $index) {
+              <td [class.num]="s">{{ s || ($first ? ('Sous-total' | t) + ' ' + groupName(r) : '') }}</td>
+            }
+            @if (detailButton() || openButton()) { <td></td> }
+          </tr>
+        }
       } @empty {
         <tr>
-          <td class="none" [attr.colspan]="table().cols.length">{{ 'Aucun résultat pour cette recherche.' | t }}</td>
+          <td class="none" [attr.colspan]="table().cols.length + 1">{{ 'Aucun résultat pour cette recherche.' | t }}</td>
         </tr>
       }
     </tbody>
@@ -67,6 +90,7 @@
           @for (t of totals(); track $index) {
             <td [class.num]="t">{{ t || ($first ? ('Total' | t) : '') }}</td>
           }
+          @if (detailButton() || openButton()) { <td></td> }
         </tr>
       </tfoot>
     }

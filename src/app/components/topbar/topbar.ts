@@ -29,6 +29,8 @@ export class Topbar {
 
   search = signal('');
   help = signal(false);
+  // TODO : à remplir quand le backend enverra les notifications de partage
+  bell = signal(false);
 
   results = computed(() => {
     const term = plain(this.search().trim());
@@ -43,5 +45,6 @@ export class Topbar {
   close(): void {
     this.search.set('');
     this.help.set(false);
+    this.bell.set(false);
   }
 }
