@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { LucideAngularModule, Search, Plus, Share2, Lock, Pencil, Copy, Trash2, Sparkles } from 'lucide-angular';
 import { QueryStore } from '../../services/query-store';
 import { DashboardDataService } from '../../services/dashboard-data';
+import { DataQuery } from '../../models/query';
 import { DATA_SOURCES } from '../../services/demo-data';
 import { QueryWizard } from '../../components/query-wizard/query-wizard';
 
@@ -25,6 +26,8 @@ export class Queries {
 
   search = signal('');
   wizardOpen = signal(false);
+  /** Requête en cours de modification ; undefined = création */
+  editing = signal<{ query: DataQuery; widgets: number } | undefined>(undefined);
 
   /** Requêtes mises en forme pour le tableau. */
   private rows = computed(() =>
@@ -46,6 +49,18 @@ export class Queries {
       (q.name + ' ' + q.description + ' ' + q.sources.join(' ')).toLowerCase().includes(term),
     );
   });
+
+  create(): void {
+    this.editing.set(undefined);
+    this.wizardOpen.set(true);
+  }
+
+  edit(q: { id: string; widgets: number }): void {
+    const query = this.store.find(q.id);
+    if (!query) return;
+    this.editing.set({ query, widgets: q.widgets });
+    this.wizardOpen.set(true);
+  }
 
   duplicate(q: { id: string }): void {
     this.store.duplicate(q.id);

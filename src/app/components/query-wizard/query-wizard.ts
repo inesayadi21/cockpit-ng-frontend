@@ -1,4 +1,4 @@
-import { Component, computed, inject, output, signal } from '@angular/core';
+import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { LucideAngularModule, X, Check, ChevronLeft, ChevronRight, Link2, Sparkles, Plus, Trash2 } from 'lucide-angular';
 import { QueryStore } from '../../services/query-store';
@@ -9,15 +9,42 @@ import { Aggregation, DataQuery, FilterOperator, QueryJoin, QueryTransformation 
 interface Field extends CatalogField { id: string; source: string; }
 interface Relation { left: string; right: string; join: string; }
 interface Criterion { field: string; op: string; value: string; }
-interface Transform { type: string; field: string; param: string; }
+interface Transform {
+  type: string;
+  field: string;
+  param: string;
+  /** Transformation que l'assistant ne sait pas éditer (formule, format) : conservée telle quelle. */
+  kept?: QueryTransformation;
+}
 
 const OPERATORS: Record<string, FilterOperator> = {
   'égal à': 'eq', 'différent de': 'neq', 'contient': 'contains', 'supérieur à': 'gt', 'inférieur à': 'lt',
 };
-const JOINS: Record<string, QueryJoin['type']> = { Interne: 'inner', Gauche: 'left', Droite: 'right' };
+const JOINS: Record<string, QueryJoin['type']> = { Interne: 'inner', Gauche: 'left', Droite: 'right', Complète: 'full' };
 
 /** « Factures.f-montant » (identifiant de l'assistant) → « f-montant » (identifiant du moteur). */
 const fieldId = (id: string) => id.slice(id.indexOf('.') + 1);
+
+/** L'inverse : « f-montant » → « Factures.f-montant ». */
+const wizardId = (id: string) => {
+  const source = CATALOG.find((c) => c.fields.some((f) => f.key === id));
+  return source ? `${source.name}.${id}` : '';
+};
+
+/** Retrouve le libellé de l'assistant à partir de la valeur du moteur. */
+const labelFor = <T>(labels: Record<string, T>, value: T) =>
+  Object.keys(labels).find((label) => labels[label] === value) ?? Object.keys(labels)[0];
+
+const FORMATS = { year: 'année', quarter: 'trimestre', month: 'mois', round: 'arrondi' };
+
+/** Champs dont dépend une transformation, y compris ceux cités dans sa formule. */
+const fieldsUsed = (t: QueryTransformation) => {
+  const cited = CATALOG.flatMap((c) => c.fields)
+    .map((f) => f.key)
+    .filter((id) => new RegExp(`(?<![\\w-])${id}(?![\\w-])`).test(t.formula ?? ''));
+  return [...new Set([...(t.fieldId ? [t.fieldId] : []), ...cited])]
+    .sort((a, b) => b.length - a.length); // « f-client-id » avant « f-client »
+};
 
 @Component({
   selector: 'app-query-wizard',
@@ -25,8 +52,12 @@ const fieldId = (id: string) => id.slice(id.indexOf('.') + 1);
   templateUrl: './query-wizard.html',
   styleUrl: './query-wizard.css',
 })
-export class QueryWizard {
+export class QueryWizard implements OnInit {
   private store = inject(QueryStore);
+  /** Requête à modifier ; absente pour une création. */
+  query = input<DataQuery>();
+  /** Nombre de widgets qui utilisent la requête (pour prévenir avant d'enregistrer) */
+  widgets = input(0);
   closed = output<void>();
 
   readonly CloseIcon = X;
@@ -126,6 +157,11 @@ export class QueryWizard {
     return list;
   });
 
+  ngOnInit(): void {
+    const q = this.query();
+    if (q) this.load(q);
+  }
+
   // ---- Navigation libre ----
   goTo(n: number): void {
     this.step.set(n);
@@ -140,7 +176,9 @@ export class QueryWizard {
   save(): void {
     if (!this.canSave()) return;
     const { id, updatedAt, ...query } = this.definition();
-    this.store.add(query);
+    const existing = this.query();
+    if (existing) this.store.update(existing.id, query);
+    else this.store.add(query);
     this.closed.emit();
   }
 
@@ -151,7 +189,10 @@ export class QueryWizard {
     const ok = (id: string) => next.some((s) => id.startsWith(s + '.'));
     this.selectedFields.update((l) => l.filter(ok));
     this.filters.update((l) => l.filter((f) => ok(f.field)));
-    this.transforms.update((l) => l.filter((t) => ok(t.field)));
+    const usable = this.allFields().map((f) => f.key);
+    this.transforms.update((l) =>
+      l.filter((t) => (t.kept ? fieldsUsed(t.kept).every((id) => usable.includes(id)) : ok(t.field))),
+    );
     this.groupBy.update((l) => l.filter(ok));
     this.relations.update((l) => l.filter((r) => ok(r.left) && ok(r.right)));
     if (!ok(this.aggField())) this.aggField.set('');
@@ -237,6 +278,64 @@ export class QueryWizard {
     return this.allFields().find((f) => f.id === id)?.label ?? id;
   }
 
+  /** Description lisible d'une transformation conservée. */
+  keptLabel(t: QueryTransformation): string {
+    const label = (id: string) => this.labelOf(wizardId(id));
+    if (t.type === 'calculated') {
+      const formula = fieldsUsed(t).reduce((text, id) => text.replaceAll(id, label(id)), t.formula ?? '');
+      return `${t.outputLabel} = ${formula}`;
+    }
+    const format = t.format ? ` → ${FORMATS[t.format]}` : '';
+    return label(t.fieldId ?? '') + format;
+  }
+
+  // ---- Chargement d'une requête existante (inverse de buildQuery) ----
+  private load(q: DataQuery): void {
+    this.name.set(q.name);
+    this.description.set(q.description);
+    this.shared.set(q.shared);
+    this.sources.set(q.sourceIds.flatMap((id) => CATALOG.find((c) => c.id === id)?.name ?? []));
+    this.relations.set(
+      q.joins.map((j) => ({
+        left: wizardId(j.leftFieldId),
+        right: wizardId(j.rightFieldId),
+        join: labelFor(JOINS, j.type),
+      })),
+    );
+    this.selectedFields.set(q.selectedFieldIds.map(wizardId).filter(Boolean));
+    this.filters.set(
+      q.conditions.map((c) => ({
+        field: wizardId(c.fieldId),
+        op: labelFor(OPERATORS, c.operator),
+        value: c.value,
+      })),
+    );
+    this.transforms.set(q.transformations.map((t) => this.loadTransform(t)));
+    this.groupBy.set(q.groupByFieldIds.map(wizardId).filter(Boolean));
+    this.aggFn.set(q.aggregation);
+    this.aggField.set(q.aggregationFieldId ? wizardId(q.aggregationFieldId) : '');
+    this.sortField.set(q.sort?.fieldId ?? '');
+    this.sortDir.set(q.sort?.direction ?? 'asc');
+    this.limit.set(q.rowLimit);
+  }
+
+  private loadTransform(t: QueryTransformation): Transform {
+    const field = t.fieldId ? wizardId(t.fieldId) : '';
+    if (t.type === 'rename') return { type: 'Renommage', field, param: t.outputLabel ?? '' };
+    if (t.type === 'uppercase') return { type: 'Majuscules', field, param: '' };
+    if (t.type === 'filterRows' && t.operator === 'contains') {
+      return { type: 'Filtre post-jointure', field, param: t.value ?? '' };
+    }
+    // Un calcul créé par l'assistant porte un champ et s'écrit « champ * nombre »
+    const factor = t.outputLabel?.split(' × ').pop();
+    if (t.type === 'calculated' && t.fieldId && factor) {
+      if (t.formula === `${t.fieldId} * ${Number(factor.replace(',', '.'))}`) {
+        return { type: 'Calcul (× valeur)', field, param: factor };
+      }
+    }
+    return { type: t.type === 'calculated' ? 'Formule' : 'Format', field, param: '', kept: t };
+  }
+
   // ---- Construction de la requête ----
   private buildQuery(): DataQuery {
     const fields = this.allFields();
@@ -285,6 +384,7 @@ export class QueryWizard {
   }
 
   private buildTransform(t: Transform, i: number): QueryTransformation[] {
+    if (t.kept) return [{ ...t.kept, id: `transform-${i}` }];
     const param = t.param.trim();
     const base = { id: `transform-${i}`, fieldId: fieldId(t.field) };
     if (!t.field) return [];

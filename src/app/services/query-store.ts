@@ -16,6 +16,15 @@ export class QueryStore {
     this.save([{ ...query, id: this.newId(), updatedAt: new Date().toISOString() }, ...this.queries()]);
   }
 
+  /** Garde le même identifiant : les widgets qui utilisent la requête suivent la modification. */
+  update(id: string, query: Omit<DataQuery, 'id' | 'updatedAt'>): void {
+    this.save(
+      this.queries().map((q) =>
+        q.id === id ? { ...query, id, updatedAt: new Date().toISOString() } : q,
+      ),
+    );
+  }
+
   duplicate(id: string): void {
     const src = this.find(id);
     if (!src) return;

@@ -2,7 +2,7 @@
   <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
 
     <header class="modal-head">
-      <h2>Assistant de création de requête</h2>
+      <h2>{{ query() ? 'Modifier la requête' : 'Assistant de création de requête' }}</h2>
       <button type="button" class="icon-btn" aria-label="Fermer" (click)="closed.emit()">
         <lucide-icon [img]="CloseIcon" [size]="18"></lucide-icon>
       </button>
@@ -184,6 +184,9 @@
             }
             @for (t of transforms(); track $index; let i = $index) {
               <div class="row">
+                @if (t.kept; as kept) {
+                  <span class="kept"><strong>{{ t.type }}</strong> {{ keptLabel(kept) }}</span>
+                } @else {
                 <select class="input narrow" (change)="setTransform(i, 'type', $any($event.target).value)">
                   @for (ty of transformTypes; track ty) { <option [selected]="ty === t.type">{{ ty }}</option> }
                 </select>
@@ -192,6 +195,7 @@
                 </select>
                 <input class="input" type="text" [placeholder]="paramHint(t.type)" [value]="t.param"
                        [disabled]="t.type === 'Majuscules'" (input)="setTransform(i, 'param', $any($event.target).value)" />
+                }
                 <button type="button" class="icon-btn danger" aria-label="Supprimer" (click)="removeTransform(i)">
                   <lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon>
                 </button>
@@ -275,6 +279,11 @@
             @if (missing().length) {
               <div class="warning">Pour enregistrer, il manque : {{ missing().join(', ') }}.</div>
             }
+            @if (query() && widgets()) {
+              <div class="order">
+                Cette requête alimente {{ plural(widgets(), 'widget') }} : l'enregistrer mettra aussi à jour leur affichage.
+              </div>
+            }
             <div class="label">Aperçu final</div>
             <ng-container [ngTemplateOutlet]="preview"
               [ngTemplateOutletContext]="{ $implicit: finalPreview(), empty: 'Aucune ligne ne correspond à cette configuration.' }" />
@@ -297,7 +306,7 @@
           </button>
         } @else {
           <button type="button" class="btn-primary" [disabled]="!canSave()" (click)="save()">
-            <lucide-icon [img]="CheckIcon" [size]="16"></lucide-icon> Enregistrer la requête
+            <lucide-icon [img]="CheckIcon" [size]="16"></lucide-icon> {{ query() ? 'Enregistrer les modifications' : 'Enregistrer la requête' }}
           </button>
         }
       </div>

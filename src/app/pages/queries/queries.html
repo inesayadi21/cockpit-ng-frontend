@@ -4,7 +4,7 @@
       <h1>Requêtes de données</h1>
       <p class="subtitle">Composez des jeux de données à partir d'une ou plusieurs sources métier.</p>
     </div>
-    <button class="btn-primary" type="button" (click)="wizardOpen.set(true)">
+    <button class="btn-primary" type="button" (click)="create()">
       <lucide-icon [img]="PlusIcon" [size]="16"></lucide-icon> Nouvelle requête
     </button>
   </div>
@@ -50,7 +50,7 @@
             <td class="muted">{{ q.widgets }} widget(s)</td>
             <td class="date">{{ q.modified }}</td>
             <td class="actions">
-              <button type="button" title="Modifier" aria-label="Modifier"><lucide-icon [img]="EditIcon" [size]="16"></lucide-icon></button>
+              <button type="button" title="Modifier" aria-label="Modifier" (click)="edit(q)"><lucide-icon [img]="EditIcon" [size]="16"></lucide-icon></button>
               <button type="button" title="Dupliquer" aria-label="Dupliquer" (click)="duplicate(q)"><lucide-icon [img]="CopyIcon" [size]="16"></lucide-icon></button>
               <button type="button" title="Supprimer" aria-label="Supprimer" class="danger" (click)="remove(q)"><lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon></button>
             </td>
@@ -64,5 +64,5 @@
 </div>
 
 @if (wizardOpen()) {
-  <app-query-wizard (closed)="wizardOpen.set(false)" />
+  <app-query-wizard [query]="editing()?.query" [widgets]="editing()?.widgets ?? 0" (closed)="wizardOpen.set(false)" />
 }
