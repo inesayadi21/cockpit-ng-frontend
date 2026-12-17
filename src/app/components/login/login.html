@@ -3,7 +3,7 @@
   @if (state() === 'down') {
     <p role="alert">{{ 'Le serveur ne répond pas. Vérifiez qu\'il est démarré, puis réessayez.' | t }}</p>
     <button type="button" (click)="retry()">{{ 'Réessayer' | t }}</button>
-  } @else {
+  } @else if (mode() === 'login') {
     <form (submit)="submit($event, user.value, password.value)">
       <label>{{ 'Identifiant' | t }}
         <input #user name="username" autocomplete="username" autocapitalize="none" required autofocus />
@@ -14,5 +14,28 @@
       @if (error()) { <p role="alert">{{ error() | t }}</p> }
       <button type="submit" [disabled]="busy()">{{ busy() ? ('Connexion…' | t) : ('Se connecter' | t) }}</button>
     </form>
+    <button type="button" class="switch" (click)="switchTo('signup')">{{ 'Pas encore de compte ? Créer un compte' | t }}</button>
+  } @else {
+    <form (submit)="register($event, user.value, fullName.value, password.value, confirm.value)">
+      <label>{{ 'Identifiant' | t }}
+        <input #user name="username" autocomplete="username" autocapitalize="none" required autofocus
+               minlength="3" maxlength="30" pattern="[a-z0-9._\-]+" aria-describedby="user-hint" />
+        <small id="user-hint">{{ '3 à 30 caractères : lettres minuscules, chiffres, point, tiret ou trait de soulignement.' | t }}</small>
+      </label>
+      <label>{{ 'Nom complet' | t }}
+        <input #fullName name="name" autocomplete="name" required maxlength="80" aria-describedby="name-hint" />
+        <small id="name-hint">{{ 'C\'est le nom que les autres verront quand ils partagent avec vous.' | t }}</small>
+      </label>
+      <label>{{ 'Mot de passe' | t }}
+        <input #password name="password" type="password" autocomplete="new-password" required minlength="8" aria-describedby="password-hint" />
+        <small id="password-hint">{{ 'Au moins 8 caractères.' | t }}</small>
+      </label>
+      <label>{{ 'Confirmer le mot de passe' | t }}
+        <input #confirm name="confirm" type="password" autocomplete="new-password" required minlength="8" />
+      </label>
+      @if (error()) { <p role="alert">{{ error() | t }}</p> }
+      <button type="submit" [disabled]="busy()">{{ busy() ? ('Création…' | t) : ('Créer mon compte' | t) }}</button>
+    </form>
+    <button type="button" class="switch" (click)="switchTo('login')">{{ 'Déjà un compte ? Se connecter' | t }}</button>
   }
 </main>

@@ -9,3 +9,7 @@ button { height: 44px; padding: 0 16px; border: 0; border-radius: 6px; backgroun
 button:disabled { opacity: .6; }
 p { margin: 0 0 14px; font-size: 13px; color: var(--c-bad); }
 form p { margin: 0; }
+small { font-size: 12px; line-height: 1.4; color: var(--c-text-3); }
+.switch { width: 100%; margin-top: 12px; background: none; color: var(--c-link); font-weight: 400; }
+.switch:hover { text-decoration: underline; }
+input:user-invalid { border-color: var(--c-bad); }

@@ -84,6 +84,20 @@ export async function login(username: string, password: string): Promise<'ok' | 
   }
 }
 
+/**
+ * Création de compte : 'ok', 'taken' (identifiant ou nom déjà pris), 'invalid' (refusé par les contrôles du serveur)
+ * ou 'down'. Le serveur ne fait jamais confiance à ce que l'écran a vérifié : il recontrôle tout.
+ */
+export async function signup(username: string, name: string, password: string): Promise<'ok' | 'taken' | 'invalid' | 'down'> {
+  try {
+    await request('POST', '/signup', JSON.stringify({ username, name, password }), 'application/json');
+    return 'ok';
+  } catch (error) {
+    const status = error instanceof ApiError ? error.status : 0;
+    return status === 409 ? 'taken' : status === 400 ? 'invalid' : 'down';
+  }
+}
+
 export async function logout(): Promise<void> {
   await queue;
   try {

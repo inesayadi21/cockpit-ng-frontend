@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { login, state } from '../../services/api';
+import { login, signup, state } from '../../services/api';
 import { TranslatePipe } from '../../services/i18n';
 
 /** Écran de connexion. Dans un vrai déploiement, l'application hôte connecte déjà l'utilisateur. */
@@ -13,6 +13,13 @@ export class Login {
   readonly state = state;
   busy = signal(false);
   error = signal('');
+  /** Connexion ou création de compte : deux formulaires sur le même écran */
+  mode = signal<'login' | 'signup'>('login');
+
+  switchTo(mode: 'login' | 'signup') {
+    this.error.set('');
+    this.mode.set(mode);
+  }
 
   async submit(event: Event, username: string, password: string) {
     event.preventDefault();
@@ -23,6 +30,27 @@ export class Login {
     if (result === 'ok') return this.retry();
     this.busy.set(false);
     this.error.set(result === 'refused' ? 'Identifiant ou mot de passe incorrect.' : 'Le serveur ne répond pas. Réessayez dans un instant.');
+  }
+
+  async register(event: Event, username: string, name: string, password: string, confirm: string) {
+    event.preventDefault();
+    if (this.busy()) return;
+    // Vérification de confort, pour répondre tout de suite ; le serveur recontrôle tout
+    if (password !== confirm) return this.error.set('Les deux mots de passe ne sont pas identiques.');
+    if (new TextEncoder().encode(password).length > 72) return this.error.set('Mot de passe trop long (72 caractères au maximum).');
+    this.busy.set(true);
+    this.error.set('');
+    const result = await signup(username.trim(), name.trim(), password);
+    // Compte créé : on connecte tout de suite la personne avec ce qu'elle vient de choisir
+    if (result === 'ok' && (await login(username.trim(), password)) === 'ok') return this.retry();
+    this.busy.set(false);
+    this.error.set({
+      ok: 'Compte créé, mais la connexion a échoué. Connectez-vous.',
+      taken: 'Cet identifiant ou ce nom est déjà utilisé. Choisissez-en un autre.',
+      invalid: 'Vérifiez les champs : un des critères indiqués sous chaque champ n\'est pas respecté.',
+      down: 'Le serveur ne répond pas. Réessayez dans un instant.',
+    }[result]);
+    if (result === 'ok') this.mode.set('login');
   }
 
   retry() {
