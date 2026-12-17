@@ -57,9 +57,9 @@
             </td>
             <td class="date">{{ q.modified }}</td>
             <td class="actions">
-              <button type="button" [title]="'Modifier' | t" [attr.aria-label]="'Modifier' | t" (click)="edit(q)"><lucide-icon [img]="EditIcon" [size]="16"></lucide-icon></button>
+              @if (q.editable) { <button type="button" [title]="'Modifier' | t" [attr.aria-label]="'Modifier' | t" (click)="edit(q)"><lucide-icon [img]="EditIcon" [size]="16"></lucide-icon></button> }
               <button type="button" [title]="'Dupliquer' | t" [attr.aria-label]="'Dupliquer' | t" (click)="duplicate(q)"><lucide-icon [img]="CopyIcon" [size]="16"></lucide-icon></button>
-              <button type="button" [title]="'Supprimer' | t" [attr.aria-label]="'Supprimer' | t" class="danger" (click)="remove(q)"><lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon></button>
+              @if (q.editable) { <button type="button" [title]="'Supprimer' | t" [attr.aria-label]="'Supprimer' | t" class="danger" (click)="remove(q)"><lucide-icon [img]="TrashIcon" [size]="16"></lucide-icon></button> }
             </td>
           </tr>
           @if (opened() === q.id) {

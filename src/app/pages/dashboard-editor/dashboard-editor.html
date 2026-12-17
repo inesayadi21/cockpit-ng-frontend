@@ -1,5 +1,5 @@
 <div class="not-found" *ngIf="!config">
-  <p>{{ 'Ce tableau de bord est introuvable. Il a peut-être été supprimé.' | t }}</p>
+  <p>{{ readOnly ? ('Vous pouvez consulter ce tableau de bord, mais pas le modifier.' | t) : ('Ce tableau de bord est introuvable. Il a peut-être été supprimé.' | t) }}</p>
   <button class="btn-primary" (click)="goBack()">{{ 'Retour aux tableaux de bord' | t }}</button>
 </div>
 

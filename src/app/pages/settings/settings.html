@@ -29,7 +29,7 @@
 
   <section class="card audit">
     <h3><lucide-icon [img]="HistoryIcon" [size]="16" class="grey-icon"></lucide-icon> {{ 'Journal d\'audit' | t }}</h3>
-    <p class="note">{{ 'Actions faites dans ce navigateur (200 au maximum).' | t }}</p>
+    <p class="note">{{ online ? ('Les 200 dernières actions, enregistrées par le serveur. Un administrateur voit celles de tous.' | t) : ('Actions faites dans ce navigateur (200 au maximum).' | t) }}</p>
     <div class="scroll"><table>
       <thead><tr><th>{{ 'Événement' | t }}</th><th>{{ 'Détail' | t }}</th><th>{{ 'Auteur' | t }}</th><th>{{ 'Date' | t }}</th></tr></thead>
       <tbody>
@@ -37,7 +37,7 @@
           <tr>
             <td class="strong">{{ a.event | t }}</td>
             <td>{{ a.detail }}</td>
-            <td>{{ 'Vous' | t }}</td>
+            <td>{{ a.author ?? ('Vous' | t) }}</td>
             <td class="date">{{ a.at | date: 'dd/MM/yyyy HH:mm' }}</td>
           </tr>
         } @empty {

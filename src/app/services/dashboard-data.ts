@@ -1,5 +1,6 @@
 import { t } from './i18n';
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
+import { account, get, initial, online, problem, reload, send } from './api';
 import { audit } from './audit-log';
 import { LIMITS } from './limits';
 import { FilterOperator, RuntimeFilter } from '../models/query';
@@ -195,6 +196,10 @@ export interface DashboardMeta {
   people?: SharedPerson[];
   /** Nombre d'ouvertures en consultation, pour le tri par popularité */
   views?: number;
+  /** Mon droit, donné par le serveur ; absent sans serveur (tout est à moi) */
+  right?: 'read' | 'edit' | 'owner';
+  /** Numéro donné par le serveur : il refuse d'écraser une version plus récente */
+  version?: number;
 }
 
 /** Carte prête à afficher : méta + nombre de widgets + libellé de date. */
@@ -348,6 +353,7 @@ export class DashboardDataService {
   // ---------- Stockage ----------
 
   private load(): void {
+    if (online) return this.receive(initial.dashboards);
     try {
       const raw = localStorage.getItem(this.STORAGE_KEY);
       if (!raw) return;
@@ -364,7 +370,41 @@ export class DashboardDataService {
     }
   }
 
+  private receive(list: { meta: DashboardMeta; config: DashboardConfig }[]): void {
+    this.metas = list.map((d) => ({ ...d.meta, folder: d.meta.folder ?? undefined, people: d.meta.people ?? undefined }));
+    this.dashboards = Object.fromEntries(list.map((d) => [d.meta.id, d.config]));
+  }
+
+  /** Va chercher ce que les autres ont changé ou partagé entre-temps. Sans serveur, ne fait rien. */
+  async sync(): Promise<void> {
+    const fresh = online && (await reload());
+    if (!fresh) return;
+    this.receive(fresh);
+    this.refresh();
+  }
+
+  canEdit(id: string): boolean {
+    return (this.metas.find((m) => m.id === id)?.right ?? 'owner') !== 'read';
+  }
+
+  /** Partager, archiver et supprimer sont réservés au propriétaire. */
+  isOwner(id: string): boolean {
+    return (this.metas.find((m) => m.id === id)?.right ?? 'owner') === 'owner';
+  }
+
+  private sendNew(id: string): void {
+    const { description, color, tags } = this.metas.find((m) => m.id === id)!;
+    const config = this.dashboards[id];
+    if (online) send('POST', '/dashboards', () => ({ id, description, color, tags, config }));
+  }
+
+  private sendPreference(m: DashboardMeta): void {
+    const { favorite, folder } = m;
+    if (online) send('PUT', `/dashboards/${m.id}/preference`, () => ({ favorite, folder }));
+  }
+
   private persist(): void {
+    if (online) return; // le serveur garde tout ; rien ne doit rester sur un ordinateur partagé
     try {
       localStorage.setItem(
         this.STORAGE_KEY,
@@ -435,7 +475,9 @@ export class DashboardDataService {
       archived: false,
       shared: false,
       color: input.color || '#2563eb',
+      ...(online && { right: 'owner' as const, version: 1 }),
     });
+    this.sendNew(id);
     audit('Création de tableau de bord', name);
     this.commit();
     return this.summaries.find((s) => s.id === id)!;
@@ -465,7 +507,10 @@ export class DashboardDataService {
       views: 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
+      ...(online && { right: 'owner' as const, version: 1 }),
     });
+    this.sendNew(copyId);
+    if (meta.folder) this.sendPreference(this.metas[0]);
     audit('Création de tableau de bord', copy.name);
     this.commit();
   }
@@ -476,6 +521,7 @@ export class DashboardDataService {
     if (this.dashboards[id]) audit('Suppression de tableau de bord', this.dashboards[id].name);
     delete this.dashboards[id];
     this.metas = this.metas.filter((m) => m.id !== id);
+    if (online) send('DELETE', '/dashboards/' + id);
     this.commit();
   }
 
@@ -485,6 +531,7 @@ export class DashboardDataService {
     const m = this.metas.find((x) => x.id === id);
     if (!m) return;
     m.favorite = !m.favorite;
+    this.sendPreference(m);
     this.commit();
   }
 
@@ -492,6 +539,8 @@ export class DashboardDataService {
     const m = this.metas.find((x) => x.id === id);
     if (!m) return;
     m.archived = !m.archived;
+    const archived = m.archived;
+    if (online) send('PUT', `/dashboards/${id}/archive`, () => ({ archived }));
     this.commit();
   }
 
@@ -500,6 +549,7 @@ export class DashboardDataService {
     const m = this.metas.find((x) => x.id === id);
     if (!m) return;
     m.folder = folder.trim() || undefined;
+    this.sendPreference(m);
     this.commit();
   }
 
@@ -512,6 +562,7 @@ export class DashboardDataService {
     const m = this.metas.find((x) => x.id === id);
     if (!m) return;
     m.views = (m.views ?? 0) + 1;
+    if (online) send('POST', `/dashboards/${id}/views`);
     this.commit();
   }
 
@@ -520,6 +571,8 @@ export class DashboardDataService {
     if (!m) return;
     m.access = access;
     m.people = access === 'Privé' ? [] : people;
+    const list = m.people;
+    if (online) send('PUT', `/dashboards/${id}/access`, () => ({ access, people: list }));
     const who = m.people.map((p) => `${p.name} (${t(p.role === 'Edition' ? 'Édition' : 'Lecture')})`);
     audit('Partage du tableau de bord', [m.name, t(access), ...who].join(' · '));
     this.touch(id);
@@ -556,7 +609,8 @@ export class DashboardDataService {
   }
 
   private draftKey(id: string): string {
-    return 'cockpitng.draft.v1.' + id;
+    const user = account()?.id; // deux personnes peuvent utiliser le même ordinateur
+    return 'cockpitng.draft.v1.' + (user ? user + '.' : '') + id;
   }
 
   // ---------- Versions ----------
@@ -567,6 +621,7 @@ export class DashboardDataService {
 
   /** Versions remplacées par un enregistrement, de la plus récente à la plus ancienne. */
   getVersions(id: string): DashboardVersion[] {
+    if (online) return this.serverVersions()[id] ?? [];
     try {
       const list = JSON.parse(localStorage.getItem(this.versionsKey(id)) ?? '[]');
       return Array.isArray(list) ? list.filter((v) => Array.isArray(v?.config?.widgets)) : [];
@@ -575,7 +630,20 @@ export class DashboardDataService {
     }
   }
 
+  private serverVersions = signal<Record<string, DashboardVersion[]>>({});
+
+  async loadVersions(id: string): Promise<void> {
+    if (!online) return;
+    try {
+      const list = await get(`/dashboards/${id}/versions`);
+      this.serverVersions.update((all) => ({ ...all, [id]: list }));
+    } catch {
+      problem.set('Les versions n’ont pas pu être chargées.');
+    }
+  }
+
   private keepVersion(id: string): void {
+    if (online) return; // le serveur s'en charge
     const savedAt = this.metas.find((m) => m.id === id)?.updatedAt ?? new Date().toISOString();
     const list = [{ savedAt, config: this.dashboards[id] }, ...this.getVersions(id)].slice(0, MAX_VERSIONS);
     try {
@@ -596,10 +664,20 @@ export class DashboardDataService {
     this.dashboards[config.id] = structuredClone(config);
     const m = this.metas.find((x) => x.id === config.id);
     if (m) m.name = config.name;
+    if (online) this.sendSave(structuredClone(config));
     const published = previous.status !== config.status && config.status === 'Publié';
     audit(published ? 'Publication de tableau de bord' : 'Modification de tableau de bord', config.name);
     this.touch(config.id);
     this.commit();
+  }
+
+  private async sendSave(config: DashboardConfig): Promise<void> {
+    const meta = () => this.metas.find((x) => x.id === config.id);
+    const saved = await send('PUT', '/dashboards/' + config.id, () => ({ config, version: meta()?.version ?? 0 }));
+    const m = meta();
+    if (saved && m) m.version = saved.version;
+    // Refusé ou serveur en panne : le travail redevient un brouillon, proposé à la prochaine ouverture
+    if (!saved) this.saveDraft(config);
   }
 
   /** Tableaux de bord et widgets qui utilisent une requête. */

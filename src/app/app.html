@@ -1,13 +1,24 @@
-<div class="layout" [class.full]="fullScreen()">
-  @if (!fullScreen()) {
-    <app-sidebar />
-  }
-  <div class="main">
-    @if (!fullScreen()) {
-      <app-topbar />
-    }
-    <main class="content">
-      <router-outlet />
-    </main>
+@if (problem(); as text) {
+  <div class="problem" role="alert">
+    <span>{{ text | t }}</span>
+    <button type="button" (click)="reload()">{{ 'Recharger' | t }}</button>
+    <button type="button" (click)="problem.set('')">{{ 'Fermer' | t }}</button>
   </div>
-</div>
+}
+@if (state() !== 'ready') {
+  <app-login />
+} @else {
+  <div class="layout" [class.full]="fullScreen()">
+    @if (!fullScreen()) {
+      <app-sidebar />
+    }
+    <div class="main">
+      @if (!fullScreen()) {
+        <app-topbar />
+      }
+      <main class="content">
+        <router-outlet />
+      </main>
+    </div>
+  </div>
+}

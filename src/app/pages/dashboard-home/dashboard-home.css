@@ -397,6 +397,7 @@
   .toolbar { flex-wrap: wrap; }
   .icon-btn { padding: 12px 10px; }
   .card-actions { top: 0; inset-inline-end: 0; }
+  .card-header { padding-inline-end: 84px; } /* deux boutons de 44px */
   .list .card { grid-template-columns: minmax(0, 1fr); }
   .list .card-footer { grid-column: 1; grid-row: 3; }
   .list .card-footer span { min-width: 0; }

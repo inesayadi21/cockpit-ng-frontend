@@ -3,6 +3,7 @@ import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
+import { account, directory, online } from '../../services/api';
 import { ACCESS_LABELS, SharedPerson } from '../../services/dashboard-data';
 
 @Component({
@@ -33,18 +34,33 @@ export class ShareModal implements OnChanges {
   people: SharedPerson[] = [];
   newPerson = '';
 
-  // TODO : annuaire de démonstration, à remplacer par celui de l'application hôte
-  readonly directory = ['Sonia Ben Youssef', 'Karim Jelassi', 'Équipe Finance'];
+  readonly online = online;
+  /** Annuaire du serveur ; sans serveur, quelques noms de démonstration */
+  readonly directory = online
+    ? directory().filter((name) => name !== account()?.name)
+    : ['Sonia Ben Youssef', 'Karim Jelassi', 'Équipe Finance'];
+  /** Nom refusé : le serveur ne connaît que l'annuaire */
+  unknown = '';
 
   ngOnChanges() {
     if (!this.open) return;
     this.level = Object.keys(ACCESS_LABELS).find((id) => ACCESS_LABELS[id] === this.access) ?? 'private';
     this.people = this.currentPeople.map((p) => ({ ...p }));
     this.newPerson = '';
+    this.unknown = '';
   }
 
   addPerson() {
-    const name = this.newPerson.trim();
+    let name = this.newPerson.trim();
+    this.unknown = '';
+    if (online && name) {
+      const known = this.directory.find((n) => n.toLowerCase() === name.toLowerCase());
+      if (!known) {
+        this.unknown = name;
+        return;
+      }
+      name = known;
+    }
     this.newPerson = '';
     if (!name || this.people.some((p) => p.name.toLowerCase() === name.toLowerCase())) return;
     this.people = [...this.people, { name, role: 'Lecture' }];
@@ -68,7 +84,8 @@ export class ShareModal implements OnChanges {
   }
 
   onSave() {
-    this.addPerson(); // un nom saisi mais pas encore ajouté ne doit pas être perdu
+    if (this.level !== 'private') this.addPerson(); // un nom saisi mais pas encore ajouté ne doit pas être perdu
+    if (this.unknown && this.level !== 'private') return;
     this.save.emit({ level: this.level, people: this.people });
     this.close.emit();
   }

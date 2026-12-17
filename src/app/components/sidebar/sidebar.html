@@ -25,11 +25,17 @@
   </nav>
 
   <div class="user-account">
-    <div class="user-avatar">IA</div>
+    <div class="user-avatar">{{ initials }}</div>
     <div class="user-info">
-      <div class="user-name">Ines Ayadi</div>
-      <div class="user-role">{{ 'Stagiaire' | t }}</div>
+      <div class="user-name">{{ name }}</div>
+      <div class="user-role">{{ role | t }}</div>
     </div>
-    <lucide-icon class="chevron" [img]="ChevronIcon" [size]="16"></lucide-icon>
+    @if (online) {
+      <button type="button" class="logout" [title]="'Se déconnecter' | t" [attr.aria-label]="'Se déconnecter' | t" (click)="logout()">
+        <lucide-icon [img]="LogoutIcon" [size]="16"></lucide-icon>
+      </button>
+    } @else {
+      <lucide-icon class="chevron" [img]="ChevronIcon" [size]="16"></lucide-icon>
+    }
   </div>
 </aside>

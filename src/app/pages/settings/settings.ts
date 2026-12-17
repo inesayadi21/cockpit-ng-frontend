@@ -1,7 +1,8 @@
 import { TranslatePipe } from '../../services/i18n';
 import { DatePipe } from '@angular/common';
 import { Component } from '@angular/core';
-import { auditLog } from '../../services/audit-log';
+import { online } from '../../services/api';
+import { auditLog, loadAudit } from '../../services/audit-log';
 import { LucideAngularModule, Clock, FileText, ShieldCheck, History } from 'lucide-angular';
 
 @Component({
@@ -33,4 +34,9 @@ export class Settings {
   ];
 
   readonly audit = auditLog;
+  readonly online = online;
+
+  constructor() {
+    loadAudit();
+  }
 }

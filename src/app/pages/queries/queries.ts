@@ -52,6 +52,7 @@ export class Queries {
       name: q.name,
       description: q.description,
       shared: q.shared,
+      editable: q.editable !== false,
       sources: DATA_SOURCES.filter((s) => q.sourceIds.includes(s.id)).map((s) => s.label),
       transformations: q.transformations.length,
       usages,

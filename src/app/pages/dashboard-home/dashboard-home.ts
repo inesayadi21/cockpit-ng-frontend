@@ -69,6 +69,7 @@ export class DashboardHome implements OnInit {
   ngOnInit() {
     // Met à jour les dates relatives ("il y a 3 j") à chaque retour sur la page
     this.dataService.refresh();
+    this.dataService.sync().then(() => this.cdr.markForCheck());
     try {
       const saved = JSON.parse(localStorage.getItem(this.PREFERENCES) ?? '{}');
       if (['grid', 'list'].includes(saved?.view)) this.view = saved.view;
@@ -211,6 +212,14 @@ export class DashboardHome implements OnInit {
   duplicateDashboard(d: DashboardSummary) {
     this.closeMenu();
     if (this.hasRoom()) this.dataService.duplicateDashboard(d.id);
+  }
+
+  canEdit(d: DashboardSummary): boolean {
+    return this.dataService.canEdit(d.id);
+  }
+
+  isOwner(d: DashboardSummary): boolean {
+    return this.dataService.isOwner(d.id);
   }
 
   trackById(_: number, item: { id: string }) {

@@ -1,0 +1,145 @@
+import { signal } from '@angular/core';
+import { DataQuery } from '../models/query';
+
+/**
+ * Lien avec le backend. Sans lui (`npm start`), l'application garde tout dans le navigateur ;
+ * avec lui (`npm run start:api`), les services lisent et écrivent par ici.
+ */
+declare const COCKPIT_API: boolean | undefined;
+export const online = typeof COCKPIT_API !== 'undefined' && COCKPIT_API === true;
+
+export interface Account {
+  id: string;
+  name: string;
+  team: string | null;
+  admin: boolean;
+}
+
+export interface Notice {
+  dashboardId: string;
+  name: string;
+  owner: string;
+  role: 'Lecture' | 'Édition';
+  seen: boolean;
+  at: string;
+}
+
+/** 'down' : le serveur ne répond pas. */
+export const state = signal<'ready' | 'login' | 'down'>('ready');
+export const account = signal<Account | null>(null);
+export const notices = signal<Notice[]>([]);
+export const directory = signal<string[]>([]);
+/** Dernier enregistrement refusé, en français (traduit à l'affichage) ; '' = tout va bien */
+export const problem = signal('');
+
+/** Ce que le serveur a donné au démarrage : les services le lisent à leur création. */
+export const initial: { dashboards: any[] } = { dashboards: [] };
+/** Requêtes du serveur ; QueryStore utilise directement ce signal. */
+export const serverQueries = signal<DataQuery[]>([]);
+
+class ApiError extends Error {
+  constructor(readonly status: number) {
+    super('HTTP ' + status);
+  }
+}
+
+async function request(method: string, path: string, body?: BodyInit, type?: string): Promise<any> {
+  const headers: Record<string, string> = {};
+  if (type) headers['Content-Type'] = type;
+  // Jeton anti-CSRF : donné par le serveur dans un cookie, à lui rendre à chaque écriture
+  const token = /(?:^|; )XSRF-TOKEN=([^;]+)/.exec(document.cookie)?.[1];
+  if (method !== 'GET' && token) headers['X-XSRF-TOKEN'] = decodeURIComponent(token);
+  const response = await fetch('/api' + path, { method, headers, body });
+  if (!response.ok) throw new ApiError(response.status);
+  const text = await response.text();
+  return text ? JSON.parse(text) : true;
+}
+
+export const get = (path: string) => request('GET', path);
+
+/** À appeler avant d'afficher l'application. */
+export async function connect(): Promise<void> {
+  if (!online) return;
+  try {
+    account.set(await get('/me'));
+    const [dashboards, queries, people, news] = await Promise.all(
+      ['/dashboards', '/queries', '/directory', '/notifications'].map(get),
+    );
+    initial.dashboards = dashboards;
+    serverQueries.set(queries);
+    directory.set(people);
+    notices.set(news);
+  } catch (error) {
+    state.set(error instanceof ApiError && error.status === 401 ? 'login' : 'down');
+  }
+}
+
+/** Connexion : 'ok', 'refused' (mauvais identifiants) ou 'down'. */
+export async function login(username: string, password: string): Promise<'ok' | 'refused' | 'down'> {
+  try {
+    await request('POST', '/login', new URLSearchParams({ username, password }));
+    return 'ok';
+  } catch (error) {
+    return error instanceof ApiError && error.status === 401 ? 'refused' : 'down';
+  }
+}
+
+export async function logout(): Promise<void> {
+  await queue;
+  try {
+    await request('POST', '/logout');
+  } catch {
+    problem.set('Le serveur ne répond pas : vous êtes encore connecté.');
+    return;
+  }
+  location.assign('/');
+}
+
+// ---------- Écritures ----------
+
+let queue: Promise<unknown> = Promise.resolve();
+let sent = 0;
+
+function explain(error: unknown): string {
+  const status = error instanceof ApiError ? error.status : 0;
+  if (status === 401) return 'Votre session a expiré. Rechargez la page pour vous reconnecter.';
+  if (status === 403) return 'Vous n’avez plus le droit de faire cette modification. Elle n’a pas été enregistrée.';
+  if (status === 404) return 'Cet élément n’existe plus sur le serveur. La modification n’a pas été enregistrée.';
+  if (status === 409) return 'Quelqu’un d’autre a modifié cet élément, ou une limite est atteinte. Votre modification n’a pas été enregistrée.';
+  if (status === 0 || status >= 500) return 'Le serveur ne répond pas. La dernière modification n’a pas été enregistrée.';
+  return 'Le serveur a refusé la dernière modification. Elle n’a pas été enregistrée.';
+}
+
+/**
+ * Envoie une modification. Elles partent une par une, dans l'ordre des clics : une requête doit exister
+ * avant le tableau de bord qui l'utilise. `body` est calculé au moment de l'envoi.
+ * Renvoie la réponse, ou null en cas d'échec (l'utilisateur est alors prévenu par un bandeau).
+ */
+export function send(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: () => unknown): Promise<any> {
+  sent++;
+  const result = queue.then(async () => {
+    try {
+      return await request(method, path, body && JSON.stringify(body()), body && 'application/json');
+    } catch (error) {
+      problem.set(explain(error));
+      return null;
+    }
+  });
+  queue = result;
+  return result;
+}
+
+/** Relit le serveur et renvoie les tableaux de bord ; null si un envoi est parti entre-temps (la réponse serait déjà périmée) ou en cas d'échec. */
+export async function reload(): Promise<any[] | null> {
+  await queue;
+  const before = sent;
+  try {
+    const [dashboards, queries, news] = await Promise.all(['/dashboards', '/queries', '/notifications'].map(get));
+    if (before !== sent) return null;
+    notices.set(news);
+    serverQueries.set(queries);
+    return dashboards;
+  } catch {
+    return null; // on garde l'affichage actuel ; la prochaine écriture signalera la panne
+  }
+}

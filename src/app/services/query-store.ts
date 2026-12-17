@@ -1,6 +1,7 @@
 import { t } from './i18n';
 import { Injectable, signal } from '@angular/core';
 import { DataQuery } from '../models/query';
+import { online, send, serverQueries } from './api';
 import { audit } from './audit-log';
 import { LIMITS } from './limits';
 import { DEMO_QUERIES } from './demo-data';
@@ -9,7 +10,7 @@ import { DEMO_QUERIES } from './demo-data';
 export class QueryStore {
   private readonly STORAGE_KEY = 'cockpitng.queries.v1';
 
-  readonly queries = signal<DataQuery[]>(this.load());
+  readonly queries = online ? serverQueries : signal<DataQuery[]>(this.load());
 
   find(id: string | undefined): DataQuery | undefined {
     return this.queries().find((q) => q.id === id);
@@ -22,12 +23,19 @@ export class QueryStore {
 
   add(query: Omit<DataQuery, 'id' | 'updatedAt'>): void {
     audit('Création de requête', query.name);
-    this.save([{ ...query, id: this.newId(), updatedAt: new Date().toISOString() }, ...this.queries()]);
+    this.insert({ ...query, id: this.newId(), updatedAt: new Date().toISOString() });
+  }
+
+  private insert(query: DataQuery): void {
+    const { editable: _, ...mine } = query; // une copie est toujours à moi
+    this.save([mine, ...this.queries()]);
+    if (online) send('POST', '/queries', () => mine);
   }
 
   /** Garde le même identifiant : les widgets qui utilisent la requête suivent la modification. */
   update(id: string, query: Omit<DataQuery, 'id' | 'updatedAt'>): void {
     audit('Modification de requête', query.name);
+    if (online) send('PUT', '/queries/' + id, () => query);
     this.save(
       this.queries().map((q) =>
         q.id === id ? { ...query, id, updatedAt: new Date().toISOString() } : q,
@@ -37,11 +45,12 @@ export class QueryStore {
 
   /** Ajoute une requête importée ; renvoie l'identifiant à utiliser (le sien, sauf s'il est déjà pris). */
   adopt(query: DataQuery): string {
-    const content = (q: DataQuery) => JSON.stringify({ ...q, updatedAt: '' });
+    const content = (q: DataQuery) => JSON.stringify({ ...q, updatedAt: '', editable: undefined });
     const twin = this.find(query.id);
     if (twin && content(twin) === content(query)) return query.id;
-    const id = twin ? this.newId() : query.id;
-    this.save([{ ...query, id }, ...this.queries()]);
+    // Sur le serveur, l'identifiant peut être pris par une requête que je ne vois pas
+    const id = twin || online ? this.newId() : query.id;
+    this.insert({ ...query, id });
     return id;
   }
 
@@ -54,6 +63,7 @@ export class QueryStore {
   remove(id: string): void {
     const query = this.find(id);
     if (query) audit('Suppression de requête', query.name);
+    if (online) send('DELETE', '/queries/' + id);
     this.save(this.queries().filter((q) => q.id !== id));
   }
 
@@ -73,6 +83,7 @@ export class QueryStore {
 
   private save(list: DataQuery[]): void {
     this.queries.set(list);
+    if (online) return;
     try {
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(list));
     } catch {

@@ -257,6 +257,14 @@ export class DashboardViewer implements OnInit, OnDestroy {
     history.replaceState({ ...history.state, context: undefined }, '');
   }
 
+  get canEdit(): boolean {
+    return this.dataService.canEdit(this.dashboardId ?? '');
+  }
+
+  get isOwner(): boolean {
+    return this.dataService.isOwner(this.dashboardId ?? '');
+  }
+
   onEdit() {
     this.router.navigate(['/dashboard', this.dashboardId, 'edit']);
   }

@@ -81,6 +81,9 @@ demo-data.ts  →  query-engine.ts  →  widget-content  →  visionneuse / édi
   dans une page, `t('Enregistrer')` dans le code. `npm run i18n` liste les textes sans traduction.
 - `services/audit-log.ts` : journal des actions (création, partage, export…), affiché dans Paramètres. Il est gardé dans
   le navigateur : à envoyer au backend pour qu'il ait valeur de preuve.
+- `services/api.ts` : lien avec le backend (dossier séparé `cockpit-ng-backend`). `npm start` = sans serveur, tout reste
+  dans le navigateur ; `npm run start:api` = avec serveur (port 4201). Les écritures partent une par une, dans l'ordre ;
+  un refus affiche un bandeau, et un tableau de bord non enregistré redevient un brouillon.
 - `services/limits.ts` : nombres maximums du cahier des charges (tableaux de bord, requêtes, widgets, lignes).
 - Versions : chaque « Enregistrer » garde la version remplacée (10 au maximum, `cockpitng.versions.v1.<id>`).
 - Annuler / rétablir (éditeur) : toute modification passe par `patchConfig`, qui retient l'état d'avant.

@@ -67,6 +67,8 @@ export interface DataQuery {
   sort?: { fieldId: string; direction: 'asc' | 'desc' };
   rowLimit: number;
   updatedAt: string;
+  /** Donné par le serveur : faux si la requête appartient à quelqu'un d'autre */
+  editable?: boolean;
 }
 
 /** Filtre appliqué au moment de l'affichage (filtre global ou propre à un widget). */

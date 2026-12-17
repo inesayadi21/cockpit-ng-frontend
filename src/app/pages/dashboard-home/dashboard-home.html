@@ -106,10 +106,10 @@
             <lucide-icon [img]="icons.Ellipsis" [size]="14"></lucide-icon>
           </button>
           <div class="dropdown-menu" *ngIf="openMenuId === d.id">
-            <button (click)="editDashboard(d)"><lucide-icon [img]="icons.Pencil" [size]="14"></lucide-icon> {{ 'Modifier' | t }}</button>
+            <button *ngIf="canEdit(d)" (click)="editDashboard(d)"><lucide-icon [img]="icons.Pencil" [size]="14"></lucide-icon> {{ 'Modifier' | t }}</button>
             <button (click)="duplicateDashboard(d)"><lucide-icon [img]="icons.Copy" [size]="14"></lucide-icon> {{ 'Dupliquer' | t }}</button>
-            <button (click)="shareDashboard(d)"><lucide-icon [img]="icons.Share2" [size]="14"></lucide-icon> {{ 'Partager' | t }}</button>
-            <button (click)="toggleArchive(d)">
+            <button *ngIf="isOwner(d)" (click)="shareDashboard(d)"><lucide-icon [img]="icons.Share2" [size]="14"></lucide-icon> {{ 'Partager' | t }}</button>
+            <button *ngIf="isOwner(d)" (click)="toggleArchive(d)">
               <lucide-icon [img]="d.archived ? icons.ArchiveRestore : icons.Archive" [size]="14"></lucide-icon>
               {{ d.archived ? ('Désarchiver' | t) : ('Archiver' | t) }}
             </button>
@@ -120,7 +120,7 @@
                      [attr.aria-label]="'Dossier' | t" [value]="d.folder ?? ''" (keydown.enter)="moveToFolder(d, folderName.value)" />
               <button type="button" (click)="moveToFolder(d, folderName.value)">OK</button>
             </label>
-            <button class="danger" (click)="deleteDashboard(d)"><lucide-icon [img]="icons.Trash2" [size]="14"></lucide-icon> {{ 'Supprimer' | t }}</button>
+            <button *ngIf="isOwner(d)" class="danger" (click)="deleteDashboard(d)"><lucide-icon [img]="icons.Trash2" [size]="14"></lucide-icon> {{ 'Supprimer' | t }}</button>
           </div>
         </div>
       </div>

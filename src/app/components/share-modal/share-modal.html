@@ -43,7 +43,9 @@
           <button class="btn-secondary" [disabled]="!newPerson.trim()" (click)="addPerson()">{{ 'Ajouter' | t }}</button>
         </div>
         <datalist id="share-directory"><option *ngFor="let n of directory" [value]="n"></option></datalist>
-        <p class="hint">{{ 'Version de démonstration : le partage est gardé dans ce navigateur, personne n\'est encore prévenu.' | t }}</p>
+        <p class="hint" role="alert" *ngIf="unknown">{{ '« {0} » n\'est pas dans l\'annuaire. Choisissez un nom de la liste.' | t: unknown }}</p>
+        <p class="hint" *ngIf="online">{{ 'Les personnes concernées recevront une notification dans CockpitNG, une fois le tableau de bord publié.' | t }}</p>
+        <p class="hint" *ngIf="!online">{{ 'Version de démonstration : le partage est gardé dans ce navigateur, personne n\'est encore prévenu.' | t }}</p>
       </ng-container>
     </div>
 
