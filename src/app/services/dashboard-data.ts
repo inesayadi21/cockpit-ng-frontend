@@ -84,6 +84,8 @@ export interface DashboardConfig {
 
 @Injectable({ providedIn: 'root' })
 export class DashboardDataService {
+  private readonly STORAGE_KEY = 'cockpitng.dashboards.v2';
+
   private dashboards: Record<string, DashboardConfig> = {
     '1': {
       id: '1',
@@ -323,6 +325,40 @@ export class DashboardDataService {
     },
   };
 
+  constructor() {
+    this.load();
+  }
+
+  /** Recharge les modifications enregistrées par l'utilisateur (widgets + statut). */
+  private load(): void {
+    try {
+      const raw = localStorage.getItem(this.STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as Record<string, { widgets: DashboardWidget[]; status: string }>;
+      for (const id of Object.keys(saved)) {
+        const d = this.dashboards[id];
+        if (d && saved[id]) {
+          d.widgets = saved[id].widgets;
+          d.status = saved[id].status;
+        }
+      }
+    } catch {
+      /* stockage indisponible ou corrompu : on garde les données par défaut */
+    }
+  }
+
+  private persist(): void {
+    try {
+      const out: Record<string, { widgets: DashboardWidget[]; status: string }> = {};
+      for (const id of Object.keys(this.dashboards)) {
+        out[id] = { widgets: this.dashboards[id].widgets, status: this.dashboards[id].status };
+      }
+      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(out));
+    } catch {
+      /* ignore */
+    }
+  }
+
   getDashboard(id: string): DashboardConfig | undefined {
     return this.dashboards[id];
   }
@@ -330,6 +366,14 @@ export class DashboardDataService {
   updateDashboardWidgets(id: string, widgets: DashboardWidget[]): void {
     if (this.dashboards[id]) {
       this.dashboards[id].widgets = widgets;
+      this.persist();
+    }
+  }
+
+  updateDashboardStatus(id: string, status: string): void {
+    if (this.dashboards[id]) {
+      this.dashboards[id].status = status;
+      this.persist();
     }
   }
 }

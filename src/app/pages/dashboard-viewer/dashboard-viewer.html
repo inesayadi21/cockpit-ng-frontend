@@ -11,13 +11,25 @@
     <span class="badge" *ngIf="status">{{ status }}</span>
 
     <div class="topbar-actions">
-      <button class="auto-refresh-badge" (click)="toggleAutoRefresh()" [class.paused]="!autoRefreshEnabled">
-        <span class="dot" [class.paused]="!autoRefreshEnabled"></span>
-        {{ autoRefreshEnabled ? 'Auto · ' + secondsRemaining + 's' : 'Pause' }}
+      <span class="last-update" *ngIf="refreshInterval > 0 || isRefreshing">
+        Mis à jour à {{ lastRefresh | date: 'HH:mm:ss' }}
+      </span>
+
+      <select class="interval-select"
+              [ngModel]="refreshInterval"
+              (ngModelChange)="onIntervalChange($event)"
+              title="Intervalle de rafraîchissement">
+        <option *ngFor="let o of intervalOptions" [ngValue]="o.seconds">{{ o.label }}</option>
+      </select>
+
+      <button class="auto-refresh-badge" (click)="toggleAutoRefresh()"
+              [class.paused]="!autoRefreshEnabled || refreshInterval === 0">
+        <span class="dot" [class.paused]="!autoRefreshEnabled || refreshInterval === 0"></span>
+        {{ refreshInterval === 0 ? 'Désactivé' : (autoRefreshEnabled ? 'Auto · ' + remainingLabel : 'Pause') }}
       </button>
 
       <button class="btn-icon icon-only" (click)="manualRefresh()" title="Rafraîchir maintenant">
-        <lucide-icon name="refresh-cw" [size]="15"></lucide-icon>
+        <lucide-icon name="refresh-cw" [size]="15" [class.spin]="isRefreshing"></lucide-icon>
       </button>
 
       <button class="btn-icon" (click)="toggleKiosk()">
@@ -26,7 +38,7 @@
       </button>
 
       <button class="btn-icon" (click)="onShare()">
-        <lucide-icon name="save" [size]="15"></lucide-icon>
+        <lucide-icon name="share-2" [size]="15"></lucide-icon>
         Partager
       </button>
       <button class="btn-primary" (click)="onEdit()">
@@ -36,7 +48,7 @@
     </div>
   </div>
 
-  <button class="exit-kiosk-btn" *ngIf="kioskMode" (click)="toggleKiosk()">
+  <button class="exit-kiosk-btn" *ngIf="kioskMode" (click)="toggleKiosk()" title="Quitter le mode kiosque">
     <lucide-icon name="x" [size]="18"></lucide-icon>
   </button>
 
@@ -71,6 +83,14 @@
 
         <div class="widget-card-header">
           <span class="widget-card-title">{{ w.title }}</span>
+          <div class="widget-actions" *ngIf="!kioskMode">
+            <button type="button" title="Voir les données" [disabled]="!hasData(w)" (click)="openData(w)">
+              <lucide-icon name="table" [size]="14"></lucide-icon>
+            </button>
+            <button type="button" title="Exporter en CSV" [disabled]="!hasData(w)" (click)="exportCsv(w)">
+              <lucide-icon name="download" [size]="14"></lucide-icon>
+            </button>
+          </div>
         </div>
 
         <div class="widget-card-body" *ngIf="w.kind === 'kpi'">
@@ -127,6 +147,40 @@
           <span>{{ w.dataSource }}</span>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Fenêtre "Voir les données" -->
+  <div class="data-overlay" *ngIf="dataWidget" (click)="closeData()">
+    <div class="data-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+      <div class="data-modal-head">
+        <div>
+          <div class="data-modal-title">{{ dataWidget.title }}</div>
+          <div class="data-modal-sub">{{ dataWidget.dataSource }}</div>
+        </div>
+        <div class="data-modal-actions">
+          <button class="btn-icon" (click)="exportCsv(dataWidget)">
+            <lucide-icon name="download" [size]="15"></lucide-icon>
+            Exporter CSV
+          </button>
+          <button class="btn-icon icon-only" (click)="closeData()" title="Fermer">
+            <lucide-icon name="x" [size]="16"></lucide-icon>
+          </button>
+        </div>
+      </div>
+      <div class="data-modal-body">
+        <table class="data-table">
+          <thead>
+            <tr><th *ngFor="let c of rawData.columns">{{ c }}</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let r of rawData.rows">
+              <td *ngFor="let cell of r">{{ cell }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="data-modal-foot">{{ rawData.rows.length }} enregistrement(s)</div>
     </div>
   </div>
 </div>

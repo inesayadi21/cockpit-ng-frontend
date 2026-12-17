@@ -123,6 +123,9 @@ export class DashboardEditor {
   onPublish() {
     this.onSave();
     this.status = 'Publié';
+    if (this.dashboardId) {
+      this.dataService.updateDashboardStatus(this.dashboardId, 'Publié');
+    }
   }
 
   get filteredWidgetTypes(): WidgetType[] {
