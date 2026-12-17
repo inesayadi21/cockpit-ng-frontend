@@ -19,6 +19,7 @@ import { Column, displayColumns, measureFields, queryFields, sourceSummary, time
 import { KPI_ICONS } from '../../services/dashboard-data';
 import { TEXT_COLORS } from '../../services/rich-text';
 import { LIMITS } from '../../services/limits';
+import { widgetBackground } from '../../services/theme';
 import { QueryStore } from '../../services/query-store';
 import { DataField, FilterOperator, RuntimeFilter } from '../../models/query';
 import { CHART_COLORS, WidgetContent } from '../../components/widget-content/widget-content';
@@ -43,6 +44,7 @@ type DragMode = 'move' | 'resize' | 'resize-x' | 'resize-y' | null;
   styleUrls: ['./dashboard-editor.css', './dashboard-editor-gestures.css'],
 })
 export class DashboardEditor {
+  readonly widgetBackground = widgetBackground;
   @ViewChild('canvasGrid') canvasGridRef!: ElementRef<HTMLDivElement>;
 
   readonly store = inject(QueryStore);

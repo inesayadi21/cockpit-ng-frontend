@@ -1,3 +1,31 @@
+/*
+ * Couleurs de l'application : light-dark(thème clair, thème sombre).
+ * Dans les composants, utiliser ces variables et jamais un gris, un blanc ou un noir écrit en dur.
+ * Exception : un fond bleu, vert ou rouge vif avec du texte blanc, lisible dans les deux thèmes.
+ */
+:root {
+  color-scheme: light dark;
+  --c-page: light-dark(#f6f7f9, #11151b);
+  --c-surface: light-dark(#fff, #1a1f27);
+  --c-hover: light-dark(#f1f3f5, #262c36);
+  --c-line: light-dark(#e3e6ea, #2e3540);
+  --c-line-strong: light-dark(#cfd4da, #465060);
+  --c-text: light-dark(#1a1d21, #e6e9ee);
+  --c-text-2: light-dark(#4a5058, #c3c9d2);
+  --c-text-3: light-dark(#5f6672, #a0a8b4);
+  --c-text-4: light-dark(#686f7a, #8f98a5);
+  --c-link: light-dark(#2563eb, #7fabff);
+  --c-link-soft: light-dark(#eff4ff, #1b2a45);
+  --c-link-line: light-dark(#bfd3fb, #35528f);
+  --c-good: light-dark(#15803d, #4ade80);
+  --c-good-soft: light-dark(#ecfdf3, #16301f);
+  --c-good-line: light-dark(#bbf7d0, #24583a);
+  --c-warn: light-dark(#92400e, #fbbf24);
+  --c-warn-soft: light-dark(#fef3c7, #352a10);
+  --c-warn-line: light-dark(#f5d9a8, #6b5216);
+  --c-bad: light-dark(#b91c1c, #f98080);
+  --c-bad-soft: light-dark(#fef2f2, #3c1d20);
+}
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
@@ -5,11 +33,13 @@ body {
   font-family: 'Inter', system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.4;
-  color: #1a1d21;
-  background: #f6f7f9;
+  color: var(--c-text);
+  background: var(--c-page);
   -webkit-font-smoothing: antialiased;
 }
-button, input, select, textarea { font-family: inherit; font-size: inherit; }
+button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+input, select, textarea { background-color: var(--c-surface); }
+input[type='checkbox'], input[type='radio'], input[type='range'] { background-color: transparent; }
 
 /* Arabe : les flèches « précédent / suivant » pointent dans l'autre sens */
 [dir='rtl'] :is(.lucide-arrow-left, .flip svg) { transform: scaleX(-1); }
@@ -21,3 +51,6 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; }
 ) { unicode-bidi: plaintext; text-align: right; }
 [dir='rtl'] .gauge text { direction: ltr; }
 [dir='rtl'] .free-text :is(p, li) { text-align: inherit; }
+
+/* Sur papier, toujours les couleurs claires */
+@media print { :root { color-scheme: light !important; } }

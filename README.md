@@ -84,6 +84,8 @@ demo-data.ts  →  query-engine.ts  →  widget-content  →  visionneuse / édi
 - `services/api.ts` : lien avec le backend (dossier séparé `cockpit-ng-backend`). `npm start` = sans serveur, tout reste
   dans le navigateur ; `npm run start:api` = avec serveur (port 4201). Les écritures partent une par une, dans l'ordre ;
   un refus affiche un bandeau, et un tableau de bord non enregistré redevient un brouillon.
+- `services/theme.ts` et `styles.css` : mode clair ou sombre. Chaque couleur est une variable `--c-…` qui contient les deux
+  valeurs. Sans choix de l'utilisateur, on suit le réglage de son appareil.
 - `services/limits.ts` : nombres maximums du cahier des charges (tableaux de bord, requêtes, widgets, lignes).
 - Versions : chaque « Enregistrer » garde la version remplacée (10 au maximum, `cockpitng.versions.v1.<id>`).
 - Annuler / rétablir (éditeur) : toute modification passe par `patchConfig`, qui retient l'état d'avant.
@@ -108,3 +110,5 @@ demo-data.ts  →  query-engine.ts  →  widget-content  →  visionneuse / édi
   se retourne toute seule en arabe. Les gestes à la souris multiplient par `direction` (1 ou -1).
 - Une `<option>` traduite doit toujours avoir un `[value]` : sinon c'est le texte traduit qui serait enregistré.
 - Une nouvelle option de widget s'ajoute aussi dans `OPTION_CHECKS` (`dashboard-transfer.ts`), qui vérifie les imports.
+- Dans le CSS d'un composant, utiliser `var(--c-text)`, `var(--c-surface)`… et jamais un gris, un blanc ou un noir écrit en
+  dur : il serait illisible dans un des deux thèmes. Une couleur choisie par l'utilisateur passe par `onTheme()`.

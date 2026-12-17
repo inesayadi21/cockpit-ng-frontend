@@ -13,7 +13,7 @@
 .app-content {
   flex: 1;
   overflow-y: auto;
-  background-color: #f9fafb;
+  background-color: var(--c-page);
 }
 
 .app-content.full-screen {
@@ -30,10 +30,10 @@
 }
 .layout { display: flex; height: 100vh; overflow: hidden; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.content { flex: 1; min-height: 0; overflow-y: auto; background: #f6f7f9; }
+.content { flex: 1; min-height: 0; overflow-y: auto; background: var(--c-page); }
 .problem {
   position: fixed; z-index: 1000; inset-inline: 12px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   max-width: 720px; margin-inline: auto; padding: 12px 16px; border-radius: 8px; background: #b42318; color: #fff; font-size: 14px;
 }
 .problem span { flex: 1; min-width: 200px; }
-.problem button { min-height: 44px; padding: 0 14px; border: 1px solid #fff; border-radius: 6px; background: none; color: #fff; cursor: pointer; }
+.problem button { min-height: 44px; padding: 0 14px; border: 1px solid var(--c-surface); border-radius: 6px; background: none; color: #fff; cursor: pointer; }

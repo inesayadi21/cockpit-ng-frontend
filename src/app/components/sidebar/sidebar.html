@@ -24,6 +24,11 @@
     </a>
   </nav>
 
+  <button type="button" class="nav-item theme" [title]="(theme() === 'dark' ? 'Mode clair' : 'Mode sombre') | t" (click)="toggleTheme()">
+    <lucide-icon [img]="theme() === 'dark' ? SunIcon : MoonIcon" [size]="18"></lucide-icon>
+    {{ theme() === 'dark' ? ('Mode clair' | t) : ('Mode sombre' | t) }}
+  </button>
+
   <div class="user-account">
     <div class="user-avatar">{{ initials }}</div>
     <div class="user-info">

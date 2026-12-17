@@ -136,7 +136,7 @@
         [class.link]="w.navigateTo"
         [class.frame-border]="w.options?.frame === 'border'"
         [class.frame-none]="w.options?.frame === 'none'"
-        [style.background]="w.options?.background"
+        [style.background]="widgetBackground(w.options?.background)"
         [class.short]="w.kind === 'kpi' || w.kind === 'gauge' || w.kind === 'text'"
         [class.tall]="w.kind === 'table'"
         [style.grid-column]="w.col + ' / span ' + w.width"

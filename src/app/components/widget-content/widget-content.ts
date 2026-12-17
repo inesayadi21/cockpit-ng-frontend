@@ -14,11 +14,15 @@ import {
   Row,
 } from '../../services/query-engine';
 import { QueryStore } from '../../services/query-store';
+import { onTheme } from '../../services/theme';
 import { parseRichText } from '../../services/rich-text';
 import { LucideAngularModule } from 'lucide-angular';
 import { DataGrid } from '../data-grid/data-grid';
 
 export const CHART_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#dc2626', '#0891b2'];
+
+/** Les mêmes, lisibles dans les deux thèmes */
+const SERIES_COLORS = CHART_COLORS.map((c) => onTheme(c));
 
 /** Arrondit une échelle à une valeur « ronde » : 243 000 → 250 000. */
 export function niceMax(value: number): number {
@@ -63,7 +67,8 @@ export class WidgetContent {
   rowClick = output<Row>();
   rowAction = output<{ row: Row; action: 'detail' | 'open' }>();
 
-  readonly colors = CHART_COLORS;
+  readonly onTheme = onTheme;
+  readonly colors = SERIES_COLORS;
   /** Catégories masquées en cliquant sur la légende (le temps de la visite) */
   hidden = signal<string[]>([]);
 
@@ -126,7 +131,7 @@ export class WidgetContent {
     this.kind() === 'table' ? this.table().rows.length === 0 : this.points().length === 0,
   );
 
-  color = computed(() => this.options()?.color || CHART_COLORS[0]);
+  color = computed(() => onTheme(this.options()?.color || CHART_COLORS[0]));
   total = computed(() => this.points().reduce((s, p) => s + p.value, 0));
   ratio = computed(() => {
     const target = this.widget().target;
@@ -159,7 +164,7 @@ export class WidgetContent {
   kpiColor = computed(() => {
     const o = this.options();
     const value = this.widget().kpiFormat === 'percent' ? this.ratio() : this.kpiNumber();
-    return (value === null ? undefined : levelColor(value, o?.goodAt, o?.warnAt)) ?? o?.color;
+    return onTheme((value === null ? undefined : levelColor(value, o?.goodAt, o?.warnAt)) ?? o?.color);
   });
 
   /** Évolution entre les deux derniers mois (null si la requête n'est pas mensuelle) ou écart à l'objectif. */
@@ -191,7 +196,7 @@ export class WidgetContent {
     return series
       .map((name, j) => ({
         name,
-        color: CHART_COLORS[j % CHART_COLORS.length],
+        color: SERIES_COLORS[j % SERIES_COLORS.length],
         points: labels.map((label, i) => ({ label, value: values[i][j] })),
       }))
       .filter((s) => !this.hidden().includes(s.name));
@@ -268,7 +273,7 @@ export class WidgetContent {
         ? `color-mix(in srgb, #fef3c7 ${ratio * 200}%, #93c5fd)`
         : `color-mix(in srgb, #dc2626 ${(ratio - 0.5) * 200}%, #fef3c7)`;
     }
-    return `color-mix(in srgb, ${this.color()} ${6 + ratio * 84}%, white)`;
+    return `color-mix(in srgb, ${this.color()} ${6 + ratio * 84}%, var(--c-surface))`;
   }
 
   // ---------- Secteurs ----------
@@ -283,7 +288,7 @@ export class WidgetContent {
       return {
         ...p,
         hidden,
-        color: CHART_COLORS[i % CHART_COLORS.length],
+        color: SERIES_COLORS[i % SERIES_COLORS.length],
         percent: hidden || !this.shownTotal() ? 0 : Math.round((p.value / this.shownTotal()) * 100),
       };
     }),
@@ -291,7 +296,7 @@ export class WidgetContent {
 
   gradient = computed(() => {
     const total = this.shownTotal();
-    if (total <= 0) return '#eceef1';
+    if (total <= 0) return 'var(--c-hover)';
     let done = 0;
     const stops = this.slices().filter((s) => !s.hidden).map((s) => {
       const start = (done / total) * 360;
@@ -311,7 +316,7 @@ export class WidgetContent {
       percent,
       // longueur de l'arc : 100 = demi-cercle complet
       arc: Math.min(100, Math.max(0, r)),
-      color: levelColor(r, this.options()?.goodAt ?? 80, this.options()?.warnAt ?? 50),
+      color: onTheme(levelColor(r, this.options()?.goodAt ?? 80, this.options()?.warnAt ?? 50)),
     };
   });
 }

@@ -98,7 +98,7 @@
           [class.selected]="selectedId === w.id"
           [class.frame-border]="w.options?.frame === 'border'"
           [class.frame-none]="w.options?.frame === 'none'"
-          [style.background]="w.options?.background"
+          [style.background]="widgetBackground(w.options?.background)"
           [class.dropping]="catalogDrag?.widget?.id === w.id"
           [style.grid-column]="w.col + ' / span ' + w.width"
           [style.grid-row]="w.row + ' / span ' + w.height"

@@ -620,4 +620,6 @@ export const AR: Record<string, string> = {
   'Les personnes concernées recevront une notification dans CockpitNG, une fois le tableau de bord publié.': 'سيتلقى الأشخاص المعنيون إشعارًا في CockpitNG بعد نشر لوحة القيادة.',
   'Les 200 dernières actions, enregistrées par le serveur. Un administrateur voit celles de tous.': 'آخر 200 إجراء سجلها الخادم. يرى المدير إجراءات الجميع.',
   'Vous pouvez consulter ce tableau de bord, mais pas le modifier.': 'يمكنك الاطلاع على لوحة القيادة هذه، لكن لا يمكنك تعديلها.',
+  'Mode clair': 'الوضع الفاتح',
+  'Mode sombre': 'الوضع الداكن',
 };

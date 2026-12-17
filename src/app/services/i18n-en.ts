@@ -620,4 +620,6 @@ export const EN: Record<string, string> = {
   'Les personnes concernées recevront une notification dans CockpitNG, une fois le tableau de bord publié.': 'The people concerned will be notified in CockpitNG once the dashboard is published.',
   'Les 200 dernières actions, enregistrées par le serveur. Un administrateur voit celles de tous.': "The last 200 actions, recorded by the server. An administrator sees everyone's.",
   'Vous pouvez consulter ce tableau de bord, mais pas le modifier.': 'You can view this dashboard, but not edit it.',
+  'Mode clair': 'Light mode',
+  'Mode sombre': 'Dark mode',
 };

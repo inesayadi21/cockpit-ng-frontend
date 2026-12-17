@@ -16,6 +16,7 @@ import {
 import { Column, displayTable, formatValue, queryFields, Row, sourceSummary, Table } from '../../services/query-engine';
 import { buildXlsx } from '../../services/xlsx';
 import { audit } from '../../services/audit-log';
+import { widgetBackground } from '../../services/theme';
 import { QueryStore } from '../../services/query-store';
 import { FilterOperator, RuntimeFilter } from '../../models/query';
 import { ShareModal } from '../../components/share-modal/share-modal';
@@ -30,6 +31,7 @@ import { DataGrid } from '../../components/data-grid/data-grid';
   styleUrl: './dashboard-viewer.css',
 })
 export class DashboardViewer implements OnInit, OnDestroy {
+  readonly widgetBackground = widgetBackground;
   private queries = inject(QueryStore);
   // Angular 21 fonctionne sans zone.js : après un setTimeout/setInterval, il faut
   // signaler soi-même que l'affichage a changé (sinon le compte à rebours reste figé).

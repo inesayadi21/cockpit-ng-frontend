@@ -27,7 +27,7 @@
     @case ('kpi') {
       <div class="kpi">
         @if (options()?.icon; as icon) {
-          <lucide-icon class="kpi-icon" [name]="icon" [size]="20" [color]="kpiColor() ?? '#2563eb'" />
+          <lucide-icon class="kpi-icon" [name]="icon" [size]="20" [color]="kpiColor() ?? 'var(--c-link)'" />
         }
         <div class="kpi-value" [title]="kpi()" [style.color]="kpiColor()">{{ kpi() }}</div>
         @if (trend(); as t) {
@@ -201,6 +201,7 @@
     @case ('heatmap') {
       <div
         class="heat"
+        [class.pastel]="options()?.palette === 'coldhot'"
         [style.grid-template-columns]="
           'minmax(40px, auto) repeat(' + matrix().series.length + ', minmax(0, 1fr))'
         "
@@ -285,7 +286,7 @@
     @if (s.href) {
       <a [href]="s.href" target="_blank" rel="noopener noreferrer" (click)="$event.stopPropagation()">{{ s.text }}</a>
     } @else {
-      <span [style.font-weight]="s.bold ? 600 : null" [style.font-style]="s.italic ? 'italic' : null" [style.color]="s.color">{{ s.text }}</span>
+      <span [style.font-weight]="s.bold ? 600 : null" [style.font-style]="s.italic ? 'italic' : null" [style.color]="onTheme(s.color)">{{ s.text }}</span>
     }
   }
 </ng-template>
